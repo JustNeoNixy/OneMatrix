@@ -19,8 +19,12 @@ object ChatOut {
     }
 
     fun add(component: Component) = onGameThread {
-        // Goes into the normal chat log. Does nothing outside a world.
-        Minecraft.getInstance().player?.sendSystemMessage(component)
+        // Goes into the normal chat log. The chat component's addMessage changed shape between versions.
+        //? if =1.21.11 {
+        Minecraft.getInstance().gui?.chat?.addMessage(component)
+        //?} else {
+        /*Minecraft.getInstance().player?.sendSystemMessage(component)
+        *///?}
     }
 
     /** A status line from the mod itself, e.g. "Logged in as ...". */
