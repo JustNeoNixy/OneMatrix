@@ -59,6 +59,11 @@ repositories {
         content { includeGroup("net.kyori") }
     }
     maven("https://maven.cloverclient.com/releases") { content { includeGroup("pl.tomgirl") } }
+    // OneConfig pulls hypixel-mod-api from Modrinth's maven
+    exclusiveContent {
+        forRepository { maven("https://api.modrinth.com/maven") { name = "Modrinth" } }
+        filter { includeGroup("maven.modrinth") }
+    }
     maven("https://redirector.kotlinlang.org/maven/compose-dev") {
         name = "JetBrains Compose Dev"
         content { includeGroup("org.jetbrains.skiko") }
