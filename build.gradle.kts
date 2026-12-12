@@ -98,7 +98,10 @@ dependencies {
 
     // Chatting is only needed to compile; players install it themselves.
     // Put the jar for each Minecraft version in libs/ (see libs/README.md).
-    modCompileOnly(files("libs/chatting-$chattingversion+$mcversion.jar"))
+    // libs/ is in the repo root, subprojects live in versions/<mc>/. Skipped when the jar isn't there,
+    // so configuring the other versions doesn't fail while you only build one of them.
+    rootProject.file("libs/chatting-$chattingversion+$mcversion.jar").takeIf { it.exists() }
+        ?.let { modCompileOnly(files(it)) }
 
     bundle(platform("de.connect2x.trixnity:trixnity-bom:$trixnityversion"))
     bundle("de.connect2x.trixnity:trixnity-client")
