@@ -1,0 +1,8 @@
+.gradle/
+build/
+run/
+.idea/
+*.iml
+.kotlin/
+# Chatting is not redistributable here, download it yourself (see libs/README.md)
+libs/*.jar

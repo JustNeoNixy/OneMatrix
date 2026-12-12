@@ -1,0 +1,35 @@
+mod.id = "matrixchat"
+mod.name = "Matrix Chat"
+mod.group = "io.github.justneonixy"
+mod.version = "0.1.0"
+mod.description = "Chat in Matrix rooms and DMs (with E2EE) right from Minecraft, each room as its own Chatting tab."
+
+deps.fabric_loader = "0.19.3"
+deps.oneconfig = "1.11.2"
+deps.chatting = "3.2.9"
+deps.trixnity = "5.12.2"
+deps.r2dbc_h2 = "1.1.0.RELEASE"
+deps.ktor_java = "3.0.0"
+
+loomx.loom_version = "1.19-SNAPSHOT"
+
+# deps.fabric_api is looked up automatically from maven.fabricmc.net when not set here.
+
+["1.21.1"]
+mod.mc_compat = "1.21.1"
+
+["1.21.11"]
+mod.mc_compat = "1.21.11"
+
+["26.1"]
+mod.mc_compat = "~26.1"
+
+["26.2"]
+mod.mc_compat = "~26.2"
+
+["26.3"]
+mod.mc_compat = "~26.3"
+
+["26.4"]
+mod.mc_compat = "~26.4"
+deps.fabric_loader = "0.20.1"
