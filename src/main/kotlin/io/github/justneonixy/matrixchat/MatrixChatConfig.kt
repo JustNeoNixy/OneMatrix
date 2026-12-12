@@ -181,6 +181,26 @@ object MatrixChatConfig : Config("matrixchat.json", null, "Matrix Chat", Categor
     )
     var notifyWhileViewing = false
 
+    @Switch(
+        title = "Add Matrix to the PolyPlus Social window", category = "Window",
+        description = "Experimental. Adds a Matrix button to OneClient's Social menu (PolyPlus) that switches it to your Matrix rooms."
+    )
+    var socialIntegration = true
+
+    @Slider(
+        title = "Matrix button: distance from left", category = "Window",
+        description = "Position of the Matrix button in the Social window, in pixels. Adjust if it overlaps something.",
+        min = 0f, max = 600f, step = 4f
+    )
+    var socialButtonX = 16f
+
+    @Slider(
+        title = "Matrix button: distance from bottom", category = "Window",
+        description = "Position of the Matrix button in the Social window, in pixels.",
+        min = 0f, max = 600f, step = 4f
+    )
+    var socialButtonY = 120f
+
     // ---------------- Chat ----------------
 
     @Switch(

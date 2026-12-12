@@ -19,6 +19,9 @@
             }
         ]
     },
+    "mixins": [
+        "matrixchat.mixins.json"
+    ],
     "depends": {
         "minecraft": "${minecraft_version_range}",
         "fabricloader": ">=${loader_version}",
@@ -26,5 +29,8 @@
         "fabric-language-kotlin": "*",
         "chatting": ">=${chatting_version}",
         "oneconfigv1": ">=${oneconfig_version}"
+    },
+    "suggests": {
+        "polyplus": "*"
     }
 }
