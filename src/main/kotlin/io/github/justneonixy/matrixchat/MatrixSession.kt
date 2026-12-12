@@ -1,0 +1,507 @@
+package io.github.justneonixy.matrixchat
+
+import de.connect2x.trixnity.client.CryptoDriverModule
+import de.connect2x.trixnity.client.MatrixClient
+import de.connect2x.trixnity.client.MediaStoreModule
+import de.connect2x.trixnity.client.RepositoriesModule
+import de.connect2x.trixnity.client.create
+import de.connect2x.trixnity.client.cryptodriver.vodozemac.vodozemac
+import de.connect2x.trixnity.client.media.okio.okio
+import de.connect2x.trixnity.client.room
+import de.connect2x.trixnity.client.room.message.emote
+import de.connect2x.trixnity.client.room.message.text
+import de.connect2x.trixnity.client.serverDiscovery
+import de.connect2x.trixnity.client.store.Room
+import de.connect2x.trixnity.client.store.TimelineEvent
+import de.connect2x.trixnity.client.store.isEncrypted
+import de.connect2x.trixnity.client.store.repository.exposed.exposed
+import de.connect2x.trixnity.client.store.roomId
+import de.connect2x.trixnity.client.store.sender
+import de.connect2x.trixnity.client.user
+import de.connect2x.trixnity.client.verification
+import de.connect2x.trixnity.client.verification.SelfVerificationMethod
+import de.connect2x.trixnity.client.verification.VerificationService.SelfVerificationMethods
+import de.connect2x.trixnity.clientserverapi.client.MatrixClientAuthProviderData
+import de.connect2x.trixnity.clientserverapi.client.classicLoginWithPassword
+import de.connect2x.trixnity.clientserverapi.model.authentication.IdentifierType
+import de.connect2x.trixnity.core.model.RoomId
+import de.connect2x.trixnity.core.model.UserId
+import de.connect2x.trixnity.core.model.events.m.RelatesTo
+import de.connect2x.trixnity.core.model.events.m.room.Membership
+import de.connect2x.trixnity.core.model.events.m.room.RoomMessageEventContent
+import io.ktor.client.engine.java.Java
+import io.ktor.http.Url
+import io.r2dbc.spi.ConnectionFactoryOptions
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import net.fabricmc.loader.api.FabricLoader
+import okio.Path.Companion.toOkioPath
+import org.jetbrains.exposed.v1.r2dbc.R2dbcDatabase
+import org.slf4j.LoggerFactory
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.Executors
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Owns the Trixnity [MatrixClient]: login, restoring the session on startup, sync,
+ * turning incoming messages into chat lines, sending, verification and logout.
+ *
+ * All Matrix work runs on our own threads; anything touching Minecraft or Chatting is
+ * handed to the game thread via [ChatOut.onGameThread].
+ */
+object MatrixSession {
+    private val log = LoggerFactory.getLogger("MatrixChat")
+
+    /** Keys and cache live here, NOT in config/, so they don't end up in shared modpacks/configs. */
+    private val dataDir: Path = FabricLoader.getInstance().gameDir.resolve("matrixchat-data")
+
+    // Our own threads, with the mod's class loader as context class loader. H2/R2DBC look up
+    // their drivers through ServiceLoader, which needs to see the jars nested inside this mod.
+    private val dispatcher = Executors.newFixedThreadPool(4) { r ->
+        Thread(r, "MatrixChat").apply {
+            isDaemon = true
+            contextClassLoader = MatrixSession::class.java.classLoader
+        }
+    }.asCoroutineDispatcher()
+
+    private val scope = CoroutineScope(
+        SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, e -> log.error("Matrix error", e) }
+    )
+
+    /** One shared HTTP engine (java.net.http) for login, discovery and the client. */
+    private val httpEngine by lazy { Java.create() }
+
+    /** Serializes login / logout / restore so they can't overlap. */
+    private val lifecycle = Mutex()
+
+    @Volatile
+    private var client: MatrixClient? = null
+    private var clientJobs: Job? = null
+
+    val isLoggedIn: Boolean get() = client != null
+
+    // ------------------------------------------------------------------ lifecycle
+
+    /** Called once at game start: reconnects if we were logged in last time. */
+    fun restoreIfLoggedIn() {
+        if (!MatrixChatConfig.loggedIn) return
+        scope.launch {
+            lifecycle.withLock {
+                runCatching { startClient(authProviderData = null) }
+                    .onFailure {
+                        log.error("Could not restore Matrix session", it)
+                        ChatOut.error("Couldn't reconnect to Matrix (${it.message}). Log in again in OneConfig > Matrix Chat.")
+                    }
+            }
+        }
+    }
+
+    /** Recovery key typed together with the password; used once right after the first sync, never stored. */
+    @Volatile
+    private var pendingRecoveryKey: String? = null
+
+    /** True right after a fresh password login (not when restoring), so we only auto-verify then. */
+    @Volatile
+    private var freshLogin = false
+
+    fun login(matrixId: String, password: String, homeserverOverride: String, recoveryKey: String = "") {
+        if (!matrixId.startsWith("@") || ':' !in matrixId) {
+            ChatOut.toast("Matrix Chat", "Matrix ID must look like @name:server.org", isError = true)
+            return
+        }
+        if (password.isEmpty()) {
+            ChatOut.toast("Matrix Chat", "Enter your password first.", isError = true)
+            return
+        }
+        ChatOut.info("Logging in as $matrixId...")
+        scope.launch {
+            lifecycle.withLock {
+                runCatching {
+                    stopClient(deleteData = true) // fresh login = fresh store
+                    pendingRecoveryKey = recoveryKey.trim().ifEmpty { null }
+                    freshLogin = true
+
+                    val userId = UserId(matrixId)
+                    val baseUrl = if (homeserverOverride.isNotBlank()) {
+                        Url(homeserverOverride.trimEnd('/'))
+                    } else {
+                        userId.serverDiscovery(httpClientEngine = httpEngine).getOrElse {
+                            throw IllegalStateException(
+                                "couldn't find the homeserver for ${userId.domain}. " +
+                                    "Fill in 'Homeserver URL' in the settings.", it
+                            )
+                        }
+                    }
+                    val auth = MatrixClientAuthProviderData.classicLoginWithPassword(
+                        baseUrl = baseUrl,
+                        identifier = IdentifierType.User(userId.full),
+                        password = password,
+                        initialDeviceDisplayName = "Minecraft (Matrix Chat)",
+                        httpClientEngine = httpEngine,
+                    ).getOrElse {
+                        throw IllegalStateException(
+                            "login failed: ${it.message}. If your server only supports \"Sign in with browser\" " +
+                                "(OIDC / MAS), password login isn't available yet.", it
+                        )
+                    }
+                    startClient(auth)
+                    MatrixChatConfig.loggedIn = true
+                    MatrixChatConfig.matrixId = userId.full
+                    ChatOut.onGameThread { MatrixChatConfig.save() }
+                }.onFailure {
+                    log.error("Matrix login failed", it)
+                    ChatOut.toast("Matrix Chat", "Login failed: ${it.message}", isError = true)
+                }
+            }
+        }
+    }
+
+    fun logout() {
+        scope.launch {
+            lifecycle.withLock {
+                val c = client
+                if (c != null) runCatching { c.logout() }.onFailure { log.warn("Server logout failed", it) }
+                stopClient(deleteData = true)
+                MatrixChatConfig.loggedIn = false
+                MatrixChatConfig.savedTabs = ""
+                ChatOut.onGameThread { MatrixChatConfig.save() }
+                ChatOut.toast("Matrix Chat", "Logged out and removed local Matrix data.")
+            }
+        }
+    }
+
+    /** Called when the game closes. */
+    fun shutdown() {
+        runBlocking {
+            withTimeoutOrNull(3.seconds) {
+                client?.let {
+                    runCatching { it.stopSync() }
+                    runCatching { it.closeSuspending() }
+                }
+            }
+        }
+    }
+
+    private suspend fun startClient(authProviderData: MatrixClientAuthProviderData?) {
+        Files.createDirectories(dataDir.resolve("media"))
+        val c = MatrixClient.create(
+            repositoriesModule = RepositoriesModule.exposed(database()),
+            mediaStoreModule = MediaStoreModule.okio(dataDir.resolve("media").toOkioPath()),
+            cryptoDriverModule = CryptoDriverModule.vodozemac(),
+            authProviderData = authProviderData,
+            coroutineContext = dispatcher,
+        ) {
+            name = "MatrixChat"
+            httpClientEngine = httpEngine
+        }.getOrThrow()
+
+        client = c
+        c.startSync()
+        clientJobs = scope.launch {
+            launch { listenForMessages(c) }
+            launch { keepRoomListUpdated(c) }
+            launch { announceWhenReady(c) }
+            launch { DeviceVerification.watchIncoming(c) }
+        }
+    }
+
+    private suspend fun stopClient(deleteData: Boolean) {
+        clientJobs?.cancel()
+        clientJobs = null
+        client?.let {
+            runCatching { it.stopSync() }
+            runCatching { it.closeSuspending() }
+        }
+        client = null
+        ChatOut.onGameThread {
+            MatrixTabs.closeAll()
+            MatrixTabs.updateRooms(emptyList())
+        }
+        if (deleteData) dataDir.toFile().deleteRecursively()
+    }
+
+    private fun database(): R2dbcDatabase {
+        Files.createDirectories(dataDir)
+        val dbPath = dataDir.resolve("matrix").toAbsolutePath().toString()
+        return R2dbcDatabase.connect(databaseConfig = {
+            connectionFactoryOptions {
+                option(ConnectionFactoryOptions.DRIVER, "h2")
+                option(ConnectionFactoryOptions.PROTOCOL, "file")
+                option(ConnectionFactoryOptions.DATABASE, dbPath)
+            }
+        })
+    }
+
+    // ------------------------------------------------------------------ incoming
+
+    private suspend fun announceWhenReady(c: MatrixClient) {
+        c.initialSyncDone.first { it }
+        ChatOut.toast("Matrix Chat", "Connected as ${c.userId.full}")
+        ChatOut.onGameThread {
+            MatrixTabs.syncAllTab()
+            MatrixTabs.restoreSavedTabs()
+            if (MatrixTabs.chattingTabsBlocked()) {
+                ChatOut.add(
+                    net.minecraft.network.chat.Component.literal(ChatOut.SYSTEM_PREFIX)
+                        .append("Chatting only shows tabs on Hypixel right now. ")
+                        .append(ChatOut.button("fix", "/mx fixtabs", "Turn off \"Enable Tabs Only on Hypixel\" in Chatting"))
+                )
+            }
+        }
+        // Tell the user if this login still needs verifying for encrypted rooms.
+        val state = withTimeoutOrNull(30.seconds) {
+            c.verification.getSelfVerificationMethods()
+                .first { it !is SelfVerificationMethods.PreconditionsNotMet }
+        }
+        val wasFresh = freshLogin
+        val key = pendingRecoveryKey
+        freshLogin = false
+        pendingRecoveryKey = null
+        when {
+            state is SelfVerificationMethods.NoCrossSigningEnabled && wasFresh ->
+                ChatOut.info(
+                    "Your account has no encryption verification set up, so there is nothing to verify. " +
+                        "Unencrypted rooms work already; for encrypted rooms set up a recovery key in Element first."
+                )
+            state !is SelfVerificationMethods.CrossSigningEnabled -> {}
+            !wasFresh -> ChatOut.info(
+                "This login isn't verified yet, so encrypted rooms may show [unable to decrypt]. " +
+                    "Type /mx verify, or use the Verify buttons in OneConfig > Matrix Chat."
+            )
+            key != null -> verifyWithSecret(state, key)
+            else -> startDeviceVerification(c, state)
+        }
+    }
+
+    /** Sends a verification request to your other devices and walks you through the emoji check. */
+    private suspend fun startDeviceVerification(c: MatrixClient, state: SelfVerificationMethods.CrossSigningEnabled) {
+        val method = state.methods.filterIsInstance<SelfVerificationMethod.CrossSignedDeviceVerification>().firstOrNull()
+        if (method == null) {
+            ChatOut.info(
+                "No other device to verify with. Paste your recovery key in OneConfig > Matrix Chat and press Verify."
+            )
+            return
+        }
+        method.createDeviceVerification()
+            .onSuccess { DeviceVerification.run(it, weRequested = true) }
+            .onFailure { ChatOut.toast("Matrix Chat", "Couldn't start verification: ${it.message}", isError = true) }
+    }
+
+    /** `/mx verify` and the "Verify with another device" button. */
+    fun verifyWithOtherDevice() {
+        val c = client ?: return ChatOut.toast("Matrix Chat", "Log in first.", isError = true)
+        scope.launch {
+            when (val state = awaitSelfVerificationState(c)) {
+                null -> ChatOut.toast("Matrix Chat", "Still syncing, try again in a moment.", isError = true)
+                is SelfVerificationMethods.AlreadyCrossSigned -> ChatOut.toast("Matrix Chat", "This login is already verified.")
+                is SelfVerificationMethods.CrossSigningEnabled -> startDeviceVerification(c, state)
+                else -> ChatOut.toast("Matrix Chat", "Nothing to verify against (no recovery key set up in Element).", isError = true)
+            }
+        }
+    }
+
+    fun confirmVerification(match: Boolean) {
+        scope.launch { DeviceVerification.confirm(match) }
+    }
+
+    private suspend fun awaitSelfVerificationState(c: MatrixClient): SelfVerificationMethods? =
+        withTimeoutOrNull(30.seconds) {
+            c.verification.getSelfVerificationMethods().first { it !is SelfVerificationMethods.PreconditionsNotMet }
+        }
+
+    private suspend fun verifyWithSecret(state: SelfVerificationMethods.CrossSigningEnabled, secret: String) {
+        // Recovery keys look like "EsTx xxxx xxxx ..."; anything else is treated as a passphrase.
+        val looksLikeKey = secret.replace(" ", "").let { it.length == 48 && it.startsWith("Es") }
+        val result = if (looksLikeKey) {
+            state.methods.filterIsInstance<SelfVerificationMethod.AesHmacSha2RecoveryKey>().firstOrNull()?.verify(secret)
+        } else {
+            state.methods.filterIsInstance<SelfVerificationMethod.AesHmacSha2RecoveryKeyWithPbkdf2Passphrase>()
+                .firstOrNull()?.verify(secret)
+        }
+        when {
+            result == null -> ChatOut.toast(
+                "Matrix Chat",
+                if (looksLikeKey) "Recovery key verification isn't available for this account."
+                else "That isn't a recovery key, and this account has no passphrase.",
+                isError = true,
+            )
+            result.isSuccess -> ChatOut.toast(
+                "Matrix Chat",
+                "Verified! Encrypted rooms will now decrypt (older messages load from key backup).",
+            )
+            else -> ChatOut.toast("Matrix Chat", "Wrong key: ${result.exceptionOrNull()?.message}", isError = true)
+        }
+    }
+
+    /** Keeps [MatrixTabs] in sync with our joined rooms and their names. */
+    private suspend fun keepRoomListUpdated(c: MatrixClient) {
+        c.room.getAll()
+            .flatMapLatest { rooms ->
+                if (rooms.isEmpty()) flowOf(emptyList())
+                else combine(rooms.values) { it.filterNotNull().toList() }
+            }
+            .debounce(500.milliseconds)
+            .collectLatest { rooms ->
+                val refs = rooms
+                    .filter { it.membership == Membership.JOIN }
+                    .map { MatrixTabs.RoomRef(it.roomId.full, roomName(c, it), it.isDirect) }
+                ChatOut.onGameThread { MatrixTabs.updateRooms(refs) }
+            }
+    }
+
+    private suspend fun listenForMessages(c: MatrixClient) {
+        c.room.getTimelineEventsFromNowOn(decryptionTimeout = 10.seconds).collect { event ->
+            if (!MatrixChatConfig.enabled) return@collect
+            runCatching { handleEvent(c, event) }.onFailure { log.warn("Couldn't show Matrix event", it) }
+        }
+    }
+
+    private suspend fun handleEvent(c: MatrixClient, event: TimelineEvent) {
+        val roomId = event.roomId
+        val content = event.content
+        val message: RoomMessageEventContent? = content?.getOrNull() as? RoomMessageEventContent
+        val body: String
+        var emote = false
+        when {
+            message != null -> {
+                emote = message is RoomMessageEventContent.TextBased.Emote
+                val edited = message.relatesTo is RelatesTo.Replace
+                body = (if (edited) "(edited) " else "") + message.body.replace('\n', ' ')
+            }
+            // encrypted but we have no key for it
+            event.isEncrypted && (content == null || content.isFailure) -> body = "[unable to decrypt]"
+            else -> return // state events, reactions, etc.
+        }
+
+        val own = event.sender == c.userId
+        val senderName = withTimeoutOrNull(2.seconds) {
+            c.user.getById(roomId, event.sender).firstOrNull()?.name
+        } ?: event.sender.localpart
+
+        // A brand-new room/DM may not be in the (debounced) room list yet, so look it up now.
+        val room = withTimeoutOrNull(2.seconds) { c.room.getById(roomId).firstOrNull() }
+        val ref = MatrixTabs.RoomRef(
+            roomId = roomId.full,
+            name = room?.let { roomName(c, it) } ?: roomId.full,
+            isDirect = room?.isDirect ?: false,
+        )
+
+        ChatOut.onGameThread {
+            val key = MatrixTabs.ensureRoom(ref)
+            MatrixTabs.onMessage(key, own)
+            ChatOut.add(ChatOut.message(key, senderName, body, emote, own))
+        }
+    }
+
+    private suspend fun roomName(c: MatrixClient, room: Room): String {
+        val n = room.name
+        n?.explicitName?.takeIf { it.isNotBlank() }?.let { return it }
+        val heroes = n?.heroes.orEmpty()
+        if (heroes.isNotEmpty()) {
+            val names = heroes.take(3).map { hero ->
+                withTimeoutOrNull(1.seconds) { c.user.getById(room.roomId, hero).firstOrNull()?.name }
+                    ?: hero.localpart
+            }
+            return names.joinToString(", ") + if (n!!.otherUsersCount > 0) " +${n.otherUsersCount}" else ""
+        }
+        return room.roomId.full
+    }
+
+    /** For `/mx open @friend:server`: the DM room with that user, if we have one. */
+    fun dmKeyForUser(userId: String): String? {
+        if (!userId.startsWith("@")) return null
+        val c = client ?: return null
+        val localpart = UserId(userId).localpart
+        return MatrixTabs.allRooms().entries.firstOrNull { (_, room) ->
+            room.isDirect && room.name.equals(localpart, ignoreCase = true)
+        }?.key ?: runCatching {
+            runBlocking {
+                withTimeoutOrNull(1.seconds) {
+                    MatrixTabs.allRooms().entries.firstOrNull { (_, room) ->
+                        room.isDirect && c.user.getById(RoomId(room.roomId), UserId(userId)).first() != null
+                    }?.key
+                }
+            }
+        }.getOrNull()
+    }
+
+    // ------------------------------------------------------------------ outgoing
+
+    fun send(key: String, text: String, emote: Boolean = false) {
+        val c = client ?: return ChatOut.error("Not logged in. Open OneConfig > Matrix Chat to log in.")
+        val room = MatrixTabs.room(key) ?: return ChatOut.error("Unknown room '$key'. Try /mx rooms")
+        if (text.isBlank()) return
+        scope.launch {
+            runCatching {
+                c.room.sendMessage(RoomId(room.roomId)) {
+                    if (emote) emote(text) else text(text)
+                }
+            }.onFailure {
+                log.error("Send failed", it)
+                ChatOut.error("Couldn't send to ${room.name}: ${it.message}")
+            }
+        }
+        // No local echo: the message shows up when the server sends it back (also from other devices).
+    }
+
+    // ------------------------------------------------------------------ verification
+
+    fun verify(recoveryKeyOrPassphrase: String) {
+        val c = client ?: return ChatOut.toast("Matrix Chat", "Log in first.", isError = true)
+        val secret = recoveryKeyOrPassphrase.trim()
+        if (secret.isEmpty()) return ChatOut.toast("Matrix Chat", "Paste your recovery key first.", isError = true)
+        ChatOut.info("Verifying this login...")
+        scope.launch {
+            when (val state = awaitSelfVerificationState(c)) {
+                null -> ChatOut.toast("Matrix Chat", "Still syncing, try again in a moment.", isError = true)
+                is SelfVerificationMethods.AlreadyCrossSigned ->
+                    ChatOut.toast("Matrix Chat", "This login is already verified.")
+                is SelfVerificationMethods.NoCrossSigningEnabled ->
+                    ChatOut.toast(
+                        "Matrix Chat",
+                        "Your account has no recovery key set up yet. Set one up in Element first.",
+                        isError = true,
+                    )
+                is SelfVerificationMethods.CrossSigningEnabled -> verifyWithSecret(state, secret)
+                else -> ChatOut.toast("Matrix Chat", "Can't verify right now.", isError = true)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ status
+
+    fun printStatus() {
+        val c = client
+        if (c == null) {
+            ChatOut.info(if (MatrixChatConfig.loggedIn) "Connecting..." else "Not logged in.")
+            return
+        }
+        scope.launch {
+            val verified = withTimeoutOrNull(2.seconds) {
+                c.verification.getSelfVerificationMethods().first() is SelfVerificationMethods.AlreadyCrossSigned
+            }
+            ChatOut.info(
+                "Logged in as ${c.userId.full} (device ${c.deviceId}), sync: ${c.syncState.value}, " +
+                    "verified: ${when (verified) { true -> "yes"; false -> "no"; null -> "unknown" }}"
+            )
+        }
+    }
+}
