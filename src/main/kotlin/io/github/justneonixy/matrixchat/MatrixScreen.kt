@@ -103,12 +103,7 @@ private fun MatrixWindow(startRoom: String?, onClose: () -> Unit) {
         selected?.let { MatrixTabs.markRead(it) }
     }
 
-    val rooms = remember(revision) {
-        MatrixTabs.allRooms().entries
-            .sortedWith(compareByDescending<Map.Entry<String, MatrixTabs.RoomRef>> { MatrixTabs.unread(it.key) }
-                .thenBy { it.value.name.lowercase() })
-            .map { it.key to it.value }
-    }
+    val rooms = remember(revision) { sortedRooms() }
 
     Box(Modifier.fillMaxSize()) {
         CenteredPanel(
@@ -146,7 +141,7 @@ private fun MatrixWindow(startRoom: String?, onClose: () -> Unit) {
 }
 
 @Composable
-private fun RoomList(
+internal fun RoomList(
     rooms: List<Pair<String, MatrixTabs.RoomRef>>,
     selected: String?,
     revision: Int,
@@ -206,7 +201,7 @@ private fun RoomList(
 }
 
 @Composable
-private fun RoomView(key: String, room: MatrixTabs.RoomRef, modifier: Modifier = Modifier) {
+internal fun RoomView(key: String, room: MatrixTabs.RoomRef, modifier: Modifier = Modifier) {
     val theme = OneConfigTheme.current
     val lines by remember(room.roomId) { MatrixSession.timeline(room.roomId) }
         .collectAsState(initial = emptyList())
@@ -292,3 +287,11 @@ private fun MessageRow(line: ChatLine) {
         )
     }
 }
+
+internal fun sortedRooms(): List<Pair<String, MatrixTabs.RoomRef>> =
+    MatrixTabs.allRooms().entries
+        .sortedWith(
+            compareByDescending<Map.Entry<String, MatrixTabs.RoomRef>> { MatrixTabs.unread(it.key) }
+                .thenBy { it.value.name.lowercase() }
+        )
+        .map { it.key to it.value }
