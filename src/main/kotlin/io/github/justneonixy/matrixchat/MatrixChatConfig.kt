@@ -4,8 +4,12 @@ import org.polyfrost.oneconfig.api.config.v1.Config
 import org.polyfrost.oneconfig.api.config.v1.annotations.Button
 import org.polyfrost.oneconfig.api.config.v1.annotations.Include
 import org.polyfrost.oneconfig.api.config.v1.annotations.Info
+import org.polyfrost.oneconfig.api.config.v1.annotations.Keybind
+import org.polyfrost.oneconfig.api.config.v1.annotations.RadioButton
+import org.polyfrost.oneconfig.api.config.v1.annotations.Slider
 import org.polyfrost.oneconfig.api.config.v1.annotations.Switch
 import org.polyfrost.oneconfig.api.config.v1.annotations.Text
+import org.polyfrost.oneconfig.api.ui.v1.keybind.KeybindHelper
 
 /**
  * Shows up in the OneConfig menu (right shift) as "Matrix Chat".
@@ -149,6 +153,34 @@ object MatrixChatConfig : Config("matrixchat.json", null, "Matrix Chat", Categor
     @Include
     var savedTabs = ""
 
+    // ---------------- Window and notifications (experimental) ----------------
+
+    @Keybind(
+        title = "Open Matrix window", category = "Window",
+        description = "Opens the Matrix client window. You can also type /mx gui."
+    )
+    var openWindowBind = KeybindHelper.builder().action { MatrixScreen.open(null) }.register()
+
+    @RadioButton(
+        title = "Message notifications", category = "Notifications",
+        description = "Show a pop-up when a Matrix message arrives. Click it to open the window.",
+        options = ["Off", "DMs only", "All messages"],
+    )
+    var notifyMode = 1
+
+    @Slider(
+        title = "Notification time", category = "Notifications",
+        description = "How many seconds a message pop-up stays on screen.",
+        min = 2f, max = 15f, step = 1f
+    )
+    var notifySeconds = 6f
+
+    @Switch(
+        title = "Notify for the tab you're looking at", category = "Notifications",
+        description = "Also show a pop-up for messages in the Matrix chat tab that is currently selected."
+    )
+    var notifyWhileViewing = false
+
     // ---------------- Chat ----------------
 
     @Switch(
@@ -162,6 +194,7 @@ object MatrixChatConfig : Config("matrixchat.json", null, "Matrix Chat", Categor
     var loggedIn = false
 
     init {
+        addDependency("notifySeconds", "notifyMode")
         addDependency("autoOpenRoomTabs", "enabled")
         addDependency("autoOpenDmTabs", "enabled")
         addCallback("allMatrixTab") { MatrixTabs.syncAllTab() }

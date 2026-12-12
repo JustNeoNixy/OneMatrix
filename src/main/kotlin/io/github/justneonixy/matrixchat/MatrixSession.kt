@@ -8,6 +8,8 @@ import de.connect2x.trixnity.client.create
 import de.connect2x.trixnity.client.cryptodriver.vodozemac.vodozemac
 import de.connect2x.trixnity.client.media.okio.okio
 import de.connect2x.trixnity.client.room
+import de.connect2x.trixnity.client.room.toFlowList
+import de.connect2x.trixnity.client.flatten
 import de.connect2x.trixnity.client.room.message.emote
 import de.connect2x.trixnity.client.room.message.text
 import de.connect2x.trixnity.client.serverDiscovery
@@ -15,6 +17,7 @@ import de.connect2x.trixnity.client.store.Room
 import de.connect2x.trixnity.client.store.TimelineEvent
 import de.connect2x.trixnity.client.store.isEncrypted
 import de.connect2x.trixnity.client.store.repository.exposed.exposed
+import de.connect2x.trixnity.client.store.eventId
 import de.connect2x.trixnity.client.store.roomId
 import de.connect2x.trixnity.client.store.sender
 import de.connect2x.trixnity.client.user
@@ -374,27 +377,60 @@ object MatrixSession {
         }
     }
 
-    private suspend fun handleEvent(c: MatrixClient, event: TimelineEvent) {
-        val roomId = event.roomId
+    /** Text of a timeline event, or null for events that aren't messages (state, reactions, ...). */
+    private fun describe(event: TimelineEvent): Pair<String, Boolean>? {
         val content = event.content
         val message: RoomMessageEventContent? = content?.getOrNull() as? RoomMessageEventContent
-        val body: String
-        var emote = false
-        when {
+        return when {
             message != null -> {
-                emote = message is RoomMessageEventContent.TextBased.Emote
                 val edited = message.relatesTo is RelatesTo.Replace
-                body = (if (edited) "(edited) " else "") + message.body.replace('\n', ' ')
+                val text = (if (edited) "(edited) " else "") + message.body.replace('\n', ' ')
+                text to (message is RoomMessageEventContent.TextBased.Emote)
             }
             // encrypted but we have no key for it
-            event.isEncrypted && (content == null || content.isFailure) -> body = "[unable to decrypt]"
-            else -> return // state events, reactions, etc.
+            event.isEncrypted && (content == null || content.isFailure) -> "[unable to decrypt]" to false
+            else -> null
+        }
+    }
+
+    private val senderNames = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private suspend fun senderName(c: MatrixClient, roomId: RoomId, sender: UserId): String =
+        senderNames.getOrPut(roomId.full + sender.full) {
+            withTimeoutOrNull(2.seconds) { c.user.getById(roomId, sender).firstOrNull()?.name } ?: sender.localpart
         }
 
+    /** The last messages of a room, newest at the end. Updates live (also when encrypted ones get decrypted). */
+    fun timeline(roomId: String): kotlinx.coroutines.flow.Flow<List<ChatLine>> {
+        val c = client ?: return flowOf(emptyList())
+        val id = RoomId(roomId)
+        return c.room.getLastTimelineEvents(id) {
+            decryptionTimeout = 5.seconds
+            fetchTimeout = 10.seconds
+        }
+            .toFlowList(kotlinx.coroutines.flow.MutableStateFlow(80))
+            .flatten()
+            .map { events ->
+                events.reversed().mapNotNull { e ->
+                    val (body, emote) = describe(e) ?: return@mapNotNull null
+                    ChatLine(
+                        id = e.eventId.full,
+                        sender = senderName(c, id, e.sender),
+                        body = body,
+                        time = e.event.originTimestamp,
+                        own = e.sender == c.userId,
+                        emote = emote,
+                    )
+                }
+            }
+    }
+
+    private suspend fun handleEvent(c: MatrixClient, event: TimelineEvent) {
+        val roomId = event.roomId
+        val (body, emote) = describe(event) ?: return
+
         val own = event.sender == c.userId
-        val senderName = withTimeoutOrNull(2.seconds) {
-            c.user.getById(roomId, event.sender).firstOrNull()?.name
-        } ?: event.sender.localpart
+        val senderName = senderName(c, roomId, event.sender)
 
         // A brand-new room/DM may not be in the (debounced) room list yet, so look it up now.
         val room = withTimeoutOrNull(2.seconds) { c.room.getById(roomId).firstOrNull() }
@@ -408,6 +444,7 @@ object MatrixSession {
             val key = MatrixTabs.ensureRoom(ref)
             MatrixTabs.onMessage(key, own)
             ChatOut.add(ChatOut.message(key, senderName, body, emote, own))
+            if (!own) MatrixNotifier.onMessage(key, ref, senderName, body)
         }
     }
 

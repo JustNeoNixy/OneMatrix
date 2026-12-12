@@ -2,6 +2,7 @@ package io.github.justneonixy.matrixchat
 
 import org.polyfrost.chatting.chat.ChatTab
 import org.polyfrost.chatting.chat.ChatTabs
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.polyfrost.chatting.config.ChattingConfig
 
 /**
@@ -32,6 +33,25 @@ object MatrixTabs {
     var lastActiveKey: String? = null
         private set
 
+    /** Bumped whenever rooms, tabs or unread counts change, so the Matrix window knows to redraw. */
+    val changes = MutableStateFlow(0)
+
+    private fun changed() {
+        changes.value++
+    }
+
+    fun unread(key: String): Int = unread[key] ?: 0
+
+    fun markRead(key: String) {
+        if ((unread[key] ?: 0) == 0) return
+        unread[key] = 0
+        refreshName(key)
+        changed()
+    }
+
+    /** True if the chat tab of this room is the one you're looking at. */
+    fun isViewing(key: String): Boolean = openTabs[key]?.let { ChatTabs.isSelected(it) } ?: false
+
     fun linePrefix(key: String) = "[M:$key] "
 
     // ------------------------------------------------------------------ rooms
@@ -58,6 +78,7 @@ object MatrixTabs {
                 keyByRoomId[room.roomId] = key
             }
         }
+        changed()
     }
 
     fun keyFor(roomId: String): String? = keyByRoomId[roomId]
@@ -107,7 +128,7 @@ object MatrixTabs {
     fun open(key: String, select: Boolean) {
         if (rooms[key] == null) return
         val tab = openTabs.getOrPut(key) {
-            makeTab(key).also { ChatTabs.tabs.add(it); saveOpenTabs() }
+            makeTab(key).also { ChatTabs.tabs.add(it); saveOpenTabs(); changed() }
         }
         if (select) {
             unread[key] = 0
@@ -127,6 +148,7 @@ object MatrixTabs {
         }
         ChatTabs.refresh()
         saveOpenTabs()
+        changed()
     }
 
     fun closeAll() {
@@ -149,6 +171,7 @@ object MatrixTabs {
             unread[key] = (unread[key] ?: 0) + 1
             refreshName(key)
         }
+        changed()
     }
 
     /** Run every client tick: looking at a tab marks it as read. */
@@ -157,6 +180,7 @@ object MatrixTabs {
             if ((unread[key] ?: 0) > 0 && ChatTabs.isSelected(tab)) {
                 unread[key] = 0
                 refreshName(key)
+                changed()
             }
         }
     }
