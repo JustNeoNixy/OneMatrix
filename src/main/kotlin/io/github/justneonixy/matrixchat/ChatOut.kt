@@ -19,11 +19,8 @@ object ChatOut {
     }
 
     fun add(component: Component) = onGameThread {
-        //? if >=26.2 {
-        Minecraft.getInstance().gui?.hud?.chat?.addMessage(component)
-        //?} else {
-        /*Minecraft.getInstance().gui?.chat?.addMessage(component)
-        *///?}
+        // Goes into the normal chat log. Does nothing outside a world.
+        Minecraft.getInstance().player?.displayClientMessage(component, false)
     }
 
     /** A status line from the mod itself, e.g. "Logged in as ...". */

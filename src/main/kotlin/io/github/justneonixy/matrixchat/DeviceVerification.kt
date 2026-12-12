@@ -47,7 +47,7 @@ object DeviceVerification {
 
                 is ActiveVerificationState.Cancel -> {
                     comparison = null
-                    ChatOut.toast("Matrix Chat", "Verification cancelled: ${state.content.message}", isError = true)
+                    ChatOut.toast("Matrix Chat", "Verification cancelled: ${state.content.reason}", isError = true)
                 }
 
                 else -> {}

@@ -38,14 +38,14 @@ object MatrixChatConfig : Config("matrixchat.json", null, "Matrix Chat", Categor
 
     @Text(
         title = "Password", category = "Account", subcategory = "Log in",
-        secure = true, placeholder = "password",
+        placeholder = "password",
         description = "Only used once to log in, then cleared. Never sent to the Minecraft server."
     )
     var password = ""
 
     @Text(
         title = "Recovery key (optional)", category = "Account", subcategory = "Log in",
-        secure = true, placeholder = "EsT1 abcd efgh ...",
+        placeholder = "EsT1 abcd efgh ...",
         description = "Fill this in to verify the new device instantly. Leave it empty to verify from " +
             "Element with emojis instead. Cleared after use."
     )
@@ -89,7 +89,7 @@ object MatrixChatConfig : Config("matrixchat.json", null, "Matrix Chat", Categor
 
     @Text(
         title = "Recovery key or passphrase", category = "Account", subcategory = "Encryption",
-        secure = true, placeholder = "EsT1 abcd efgh ...",
+        placeholder = "EsT1 abcd efgh ...",
         description = "Your Matrix Security Key (or Security Phrase). Cleared right after verifying."
     )
     var recoveryKeyLater = ""
@@ -159,7 +159,7 @@ object MatrixChatConfig : Config("matrixchat.json", null, "Matrix Chat", Categor
         title = "Open Matrix window", category = "Window",
         description = "Opens the Matrix client window. You can also type /mx gui."
     )
-    var openWindowBind = KeybindHelper.builder().action { MatrixScreen.open(null) }.register()
+    var openWindowBind = KeybindHelper.builder().action(fun() { MatrixScreen.open(null) }).register()
 
     @RadioButton(
         title = "Message notifications", category = "Notifications",
