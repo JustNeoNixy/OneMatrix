@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -55,26 +55,23 @@ jobs:
           fi
           echo "path=${jars[0]}" >> "$GITHUB_OUTPUT"
 
+      - name: Upload to the release
+        # Release assets don't count against the Actions artifact storage quota.
+        # Pushes go to the "nightly" pre-release, tags like v0.2.0 to their own release.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="nightly"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tag="$GITHUB_REF_NAME"; fi
+          name="OneMatrix-${{ matrix.version }}.jar"
+          cp "${{ steps.jar.outputs.path }}" "$name"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease \
+            --title "$tag" --notes "Automatic build of $GITHUB_SHA" --target "$GITHUB_SHA" || true
+          gh release upload "$tag" "$name" --clobber
+
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: matrix-chat-${{ matrix.version }}
           path: ${{ steps.jar.outputs.path }}
           if-no-files-found: error
-
-  release:
-    name: Publish release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: matrix-chat-*
-          path: jars
-          merge-multiple: true
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: jars/*.jar
-          generate_release_notes: true

@@ -20,7 +20,7 @@ object ChatOut {
 
     fun add(component: Component) = onGameThread {
         // Goes into the normal chat log. Does nothing outside a world.
-        Minecraft.getInstance().player?.displayClientMessage(component, false)
+        Minecraft.getInstance().player?.sendSystemMessage(component)
     }
 
     /** A status line from the mod itself, e.g. "Logged in as ...". */
