@@ -68,6 +68,14 @@ object MatrixCommands {
                                 .executes { reply(it.str("message")); 1 }
                         )
                     )
+                    .then(
+                        literal("gui")
+                            .executes { MatrixScreen.open(null); 1 }
+                            .then(
+                                argument("room", StringArgumentType.greedyString()).suggests(allRooms)
+                                    .executes { MatrixScreen.open(MatrixTabs.find(it.str("room"))); 1 }
+                            )
+                    )
                     .then(literal("verify").executes { verify(); 1 })
                     .then(literal("verifymatch").executes { MatrixSession.confirmVerification(true); 1 })
                     .then(literal("verifyno").executes { MatrixSession.confirmVerification(false); 1 })
@@ -84,6 +92,7 @@ object MatrixCommands {
     private fun help() {
         ChatOut.info("Matrix Chat commands:")
         listOf(
+            "/mx gui [room]" to "open the Matrix window (experimental)",
             "/mx rooms" to "list your rooms and DMs (click to open)",
             "/mx open <room | @user:server>" to "open a room/DM as a chat tab",
             "/mx close <room>" to "close its tab",

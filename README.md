@@ -77,3 +77,19 @@ The code is shared between versions with [Stonecutter](https://stonecutter.kikug
 ## Support
 
 Open an issue on GitHub if something doesn't work.
+
+## Experimental: Matrix window and notifications
+
+This branch adds a client window (`/mx gui`, or the keybind in the settings) with a room list and
+timeline, built on OneConfig's Compose UI, plus pop-up notifications for new messages
+(Settings > Notifications: off, DMs only, or everything). Clicking a pop-up opens the window.
+
+About the Social menu in OneClient: that menu is PolyPlus, which talks to Polyfrost's own servers and
+has no API for other mods to add to it, so Matrix lives in its own window instead. Notifications use the
+same OneConfig toasts PolyPlus uses, so they look the same.
+
+## Downloads
+
+Every push builds one jar per Minecraft version through GitHub Actions. Open the run in the
+Actions tab and grab the artifact for your version. Pushing a tag like `v0.2.0` also attaches
+all the jars to a GitHub release.
