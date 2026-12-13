@@ -370,9 +370,20 @@ object MatrixSession {
             }
     }
 
+    /** Event ids already printed, so a re-delivered sync response can't print them again. */
+    private val shown = object : LinkedHashSet<String>() {}
+
     private suspend fun listenForMessages(c: MatrixClient) {
+        val startedAt = System.currentTimeMillis()
         c.room.getTimelineEventsFromNowOn(decryptionTimeout = 10.seconds).collect { event ->
             if (!MatrixChatConfig.enabled) return@collect
+            // The first sync after logging in contains old history. That belongs in the window, not in chat.
+            if (event.event.originTimestamp < startedAt - 60_000) return@collect
+            val id = event.eventId.full
+            synchronized(shown) {
+                if (!shown.add(id)) return@collect
+                if (shown.size > 2000) shown.remove(shown.first())
+            }
             runCatching { handleEvent(c, event) }.onFailure { log.warn("Couldn't show Matrix event", it) }
         }
     }
