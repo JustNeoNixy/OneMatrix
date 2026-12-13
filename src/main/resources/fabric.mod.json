@@ -26,7 +26,7 @@
         "minecraft": "${minecraft_version_range}",
         "fabricloader": ">=${loader_version}",
         "fabric-api": "*",
-        "fabric-language-kotlin": "*",
+        "fabric-language-kotlin": ">=1.14.4",
         "chatting": ">=3.2.0",
         "oneconfigv1": ">=${oneconfig_version}"
     },

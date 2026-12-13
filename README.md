@@ -37,7 +37,7 @@ Commands only run on your computer, they are never sent to the server you're pla
 
 ## Getting started
 
-1. Install Matrix Chat together with [Chatting](https://modrinth.com/mod/chatting), [OneConfig](https://modrinth.com/mod/oneconfig), [Fabric API](https://modrinth.com/mod/fabric-api) and [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin).
+1. Install Matrix Chat together with [Chatting](https://modrinth.com/mod/chatting), [OneConfig](https://modrinth.com/mod/oneconfig), [Fabric API](https://modrinth.com/mod/fabric-api) and [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin) (1.14.4 or newer; older ones ship an older kotlinx-serialization and login fails with a NoClassDefFoundError).
 2. Press Right Shift to open OneConfig and go to Matrix Chat > Account.
 3. Type your Matrix ID (like `@you:matrix.org`) and your password, then press Log in. Your homeserver is found from the ID. If that fails, fill in the Homeserver URL field.
 4. Verify the device (see [Encryption](#encryption)) if you want to use encrypted rooms.
