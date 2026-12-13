@@ -161,7 +161,7 @@ object MatrixSession {
                         httpClientEngine = httpEngine,
                     ).getOrElse {
                         throw IllegalStateException(
-                            "login failed: ${it.message}. If your server only supports \"Sign in with browser\" " +
+                            "login failed (${it::class.simpleName}): ${it.message}. If your server only supports \"Sign in with browser\" " +
                                 "(OIDC / MAS), password login isn't available yet.", it
                         )
                     }

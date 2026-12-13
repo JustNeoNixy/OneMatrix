@@ -46,6 +46,12 @@ jobs:
           chmod +x ./gradlew
           ./gradlew ":${{ matrix.version }}:build" --stacktrace
 
+      - name: Which kotlinx versions does Fabric Language Kotlin ship?
+        run: |
+          flk=$(find ~/.gradle/caches/modules-2 -name 'fabric-language-kotlin-*.jar' ! -name '*sources*' | head -3)
+          echo "$flk"
+          for f in $flk; do unzip -l "$f" | grep -E "META-INF/jars/(kotlinx|kotlin-stdlib|ktor)" | awk '{print $4}'; done
+
       - name: Pick the mod jar
         id: jar
         run: |
