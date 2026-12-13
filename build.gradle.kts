@@ -94,6 +94,18 @@ dependencies.components.all {
     if (id.group == "io.ktor") belongsTo("io.ktor:ktor-virtual-platform:${id.version}")
 }
 
+// Fabric Language Kotlin ships its own kotlinx-serialization and its copy always wins at runtime.
+// Our bundled json-io has to be the same release as FLK's json, otherwise it fails with
+// NoClassDefFoundError (InternalJsonReaderCodePointImpl). FLK 1.14.4 ships 1.13.0.
+val flkSerializationVersion = "1.13.0"
+configurations.all {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.kotlinx" && requested.name.startsWith("kotlinx-serialization")) {
+            useVersion(flkSerializationVersion)
+        }
+    }
+}
+
 dependencies {
     minecraft("com.mojang:minecraft:$mcversion")
     loomx.applyMojangMappings()
