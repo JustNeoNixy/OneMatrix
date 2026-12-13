@@ -20,7 +20,7 @@ object ChatOut {
 
     fun add(component: Component) = onGameThread {
         // Goes into the normal chat log. The chat component's addMessage changed shape between versions.
-        //? if =1.21.11 {
+        //? if >=1.21.11 && <26.1 {
         Minecraft.getInstance().gui?.chat?.addMessage(component)
         //?} else {
         /*Minecraft.getInstance().player?.sendSystemMessage(component)

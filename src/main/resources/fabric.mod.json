@@ -27,7 +27,7 @@
         "fabricloader": ">=${loader_version}",
         "fabric-api": "*",
         "fabric-language-kotlin": "*",
-        "chatting": ">=${chatting_version}",
+        "chatting": ">=3.2.0",
         "oneconfigv1": ">=${oneconfig_version}"
     },
     "suggests": {
