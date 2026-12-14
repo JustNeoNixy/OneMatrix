@@ -52,6 +52,16 @@ jobs:
           echo "$flk"
           for f in $flk; do unzip -l "$f" | grep -E "META-INF/jars/(kotlinx|kotlin-stdlib|ktor)" | awk '{print $4}'; done
 
+      - name: Dump design-ui TabRow signature
+        if: matrix.version == '26.4'
+        continue-on-error: true
+        run: |
+          j=$(find ~/.gradle/caches -name 'design-ui*.jar' ! -name '*sources*' | head -1)
+          echo "jar: $j"
+          unzip -l "$j" | grep -E "components/(TabRow|TabItem|TabStyle)" | awk '{print $4}'
+          mkdir -p /tmp/d && cd /tmp/d && unzip -qo "$j" 'org/polyfrost/design/ui/components/TabRow*' 'org/polyfrost/design/ui/components/TabItem*'
+          for c in $(find . -name 'TabRow*.class' -o -name 'TabItem*.class' | sed 's#^\./##;s#\.class$##'); do javap -p -cp . "$(echo $c | tr / .)"; done
+
       - name: Pick the mod jar
         id: jar
         run: |
