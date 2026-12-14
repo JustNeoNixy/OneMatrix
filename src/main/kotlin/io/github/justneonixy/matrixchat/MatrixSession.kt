@@ -19,6 +19,7 @@ import de.connect2x.trixnity.client.store.isEncrypted
 import de.connect2x.trixnity.client.store.repository.exposed.exposed
 import de.connect2x.trixnity.client.store.eventId
 import de.connect2x.trixnity.core.model.events.m.room.EncryptedFile
+import de.connect2x.trixnity.client.media.MediaService
 import de.connect2x.trixnity.client.store.roomId
 import de.connect2x.trixnity.client.store.sender
 import de.connect2x.trixnity.client.user
@@ -41,6 +42,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
@@ -443,17 +445,18 @@ object MatrixSession {
     /** Downloads (and decrypts) an attachment or avatar. [size] asks the server for a square thumbnail. */
     suspend fun loadImage(url: String?, file: EncryptedFile?, size: Int?): ByteArray? {
         val c = client ?: return null
+        val mediaService = c.di.get<MediaService>()
         val key = (file?.url ?: url ?: return null) + "@" + (size ?: 0)
         imageBytes[key]?.let { return it }
         val media = runCatching {
             when {
-                file != null -> c.media.getEncryptedMedia(file, 25_000_000L).getOrNull()
-                size != null -> c.media.getThumbnail(url!!, size.toLong(), size.toLong(), 25_000_000L).getOrNull()
-                else -> c.media.getMedia(url!!, 25_000_000L).getOrNull()
+                file != null -> mediaService.getEncryptedMedia(file, 25_000_000L).getOrNull()
+                size != null -> mediaService.getThumbnail(url!!, size.toLong(), size.toLong(), 25_000_000L).getOrNull()
+                else -> mediaService.getMedia(url!!, 25_000_000L).getOrNull()
             }
         }.getOrNull() ?: return null
         val out = java.io.ByteArrayOutputStream()
-        media.collect { out.write(it) }
+        media.collect { chunk -> out.write(chunk) }
         val bytes = out.toByteArray()
         if (imageBytes.size > 150) imageBytes.clear()
         imageBytes[key] = bytes
