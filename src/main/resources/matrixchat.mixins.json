@@ -6,7 +6,8 @@
   "plugin": "io.github.justneonixy.matrixchat.mixin.MatrixMixinPlugin",
   "client": [
     "PolyPlusLeftPaneMixin",
-    "PolyPlusDetailPaneMixin"
+    "PolyPlusDetailPaneMixin",
+    "PolyPlusLobbyPageMixin"
   ],
   "injectors": {
     "defaultRequire": 0

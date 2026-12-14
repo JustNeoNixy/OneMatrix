@@ -18,6 +18,7 @@ import de.connect2x.trixnity.client.store.TimelineEvent
 import de.connect2x.trixnity.client.store.isEncrypted
 import de.connect2x.trixnity.client.store.repository.exposed.exposed
 import de.connect2x.trixnity.client.store.eventId
+import de.connect2x.trixnity.core.model.events.m.room.EncryptedFile
 import de.connect2x.trixnity.client.store.roomId
 import de.connect2x.trixnity.client.store.sender
 import de.connect2x.trixnity.client.user
@@ -365,7 +366,7 @@ object MatrixSession {
             .collectLatest { rooms ->
                 val refs = rooms
                     .filter { it.membership == Membership.JOIN }
-                    .map { MatrixTabs.RoomRef(it.roomId.full, roomName(c, it), it.isDirect) }
+                    .map { MatrixTabs.RoomRef(it.roomId.full, roomName(c, it), it.isDirect, it.avatarUrl) }
                 ChatOut.onGameThread { MatrixTabs.updateRooms(refs) }
             }
     }
@@ -393,6 +394,18 @@ object MatrixSession {
         val content = event.content
         val message: RoomMessageEventContent? = content?.getOrNull() as? RoomMessageEventContent
         return when {
+            message is RoomMessageEventContent.FileBased -> {
+                val kind = when (message) {
+                    is RoomMessageEventContent.FileBased.Image -> "image"
+                    is RoomMessageEventContent.FileBased.Video -> "video"
+                    is RoomMessageEventContent.FileBased.Audio -> "audio"
+                    else -> "file"
+                }
+                // Newer clients put the caption in body and the file name in filename.
+                val name = message.fileName ?: message.body
+                val caption = if (message.fileName != null && message.body != message.fileName) " - ${message.body}" else ""
+                "[$kind] $name$caption".replace('\n', ' ') to false
+            }
             message != null -> {
                 val edited = message.relatesTo is RelatesTo.Replace
                 val text = (if (edited) "(edited) " else "") + message.body.replace('\n', ' ')
@@ -403,6 +416,51 @@ object MatrixSession {
             else -> null
         }
     }
+
+    private fun attachmentOf(event: TimelineEvent): Attachment? {
+        val m = event.content?.getOrNull() as? RoomMessageEventContent.FileBased ?: return null
+        val kind = when (m) {
+            is RoomMessageEventContent.FileBased.Image -> "image"
+            is RoomMessageEventContent.FileBased.Video -> "video"
+            is RoomMessageEventContent.FileBased.Audio -> "audio"
+            else -> "file"
+        }
+        return Attachment(kind, m.fileName ?: m.body, m.url, m.file)
+    }
+
+    private val avatars = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private suspend fun senderAvatar(c: MatrixClient, roomId: RoomId, sender: UserId): String? {
+        val key = roomId.full + sender.full
+        avatars[key]?.let { return it.ifEmpty { null } }
+        val url = withTimeoutOrNull(2.seconds) { c.user.getById(roomId, sender).firstOrNull()?.event?.content?.avatarUrl }
+        avatars[key] = url ?: ""
+        return url
+    }
+
+    private val imageBytes = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+
+    /** Downloads (and decrypts) an attachment or avatar. [size] asks the server for a square thumbnail. */
+    suspend fun loadImage(url: String?, file: EncryptedFile?, size: Int?): ByteArray? {
+        val c = client ?: return null
+        val key = (file?.url ?: url ?: return null) + "@" + (size ?: 0)
+        imageBytes[key]?.let { return it }
+        val media = runCatching {
+            when {
+                file != null -> c.media.getEncryptedMedia(file, 25_000_000L).getOrNull()
+                size != null -> c.media.getThumbnail(url!!, size.toLong(), size.toLong(), 25_000_000L).getOrNull()
+                else -> c.media.getMedia(url!!, 25_000_000L).getOrNull()
+            }
+        }.getOrNull() ?: return null
+        val out = java.io.ByteArrayOutputStream()
+        media.collect { out.write(it) }
+        val bytes = out.toByteArray()
+        if (imageBytes.size > 150) imageBytes.clear()
+        imageBytes[key] = bytes
+        return bytes
+    }
+
+    private const val SOURCE_URL = "https://github.com/JustNeoNixy/OneMatrix"
 
     private val senderNames = java.util.concurrent.ConcurrentHashMap<String, String>()
 
@@ -429,6 +487,8 @@ object MatrixSession {
                         sender = senderName(c, id, e.sender),
                         body = body,
                         time = e.event.originTimestamp,
+                        avatar = senderAvatar(c, id, e.sender),
+                        attachment = attachmentOf(e),
                         own = e.sender == c.userId,
                         emote = emote,
                     )
@@ -449,6 +509,7 @@ object MatrixSession {
             roomId = roomId.full,
             name = room?.let { roomName(c, it) } ?: roomId.full,
             isDirect = room?.isDirect ?: false,
+            avatarUrl = room?.avatarUrl,
         )
 
         ChatOut.onGameThread {
@@ -500,7 +561,11 @@ object MatrixSession {
         scope.launch {
             runCatching {
                 c.room.sendMessage(RoomId(room.roomId)) {
-                    if (emote) emote(text) else text(text)
+                    // external_url is invisible in the message and lets us mark where it came from
+                    content(
+                        if (emote) RoomMessageEventContent.TextBased.Emote(body = text, externalUrl = SOURCE_URL)
+                        else RoomMessageEventContent.TextBased.Text(body = text, externalUrl = SOURCE_URL)
+                    )
                 }
             }.onFailure {
                 log.error("Send failed", it)

@@ -201,6 +201,20 @@ object MatrixChatConfig : Config("matrixchat.json", null, "Matrix Chat", Categor
     )
     var socialButtonY = 120f
 
+    @Slider(
+        title = "Main menu button: distance from left", category = "Window",
+        description = "Position of the Matrix button on OneClient's main menu Messages panel, in pixels.",
+        min = 0f, max = 900f, step = 4f
+    )
+    var lobbyButtonX = 292f
+
+    @Slider(
+        title = "Main menu button: distance from top", category = "Window",
+        description = "Position of the Matrix button on OneClient's main menu Messages panel, in pixels.",
+        min = 0f, max = 900f, step = 4f
+    )
+    var lobbyButtonY = 207f
+
     // ---------------- Chat ----------------
 
     @Switch(
@@ -214,7 +228,6 @@ object MatrixChatConfig : Config("matrixchat.json", null, "Matrix Chat", Categor
     var loggedIn = false
 
     init {
-        addDependency("notifySeconds", "notifyMode")
         addDependency("autoOpenRoomTabs", "enabled")
         addDependency("autoOpenDmTabs", "enabled")
         addCallback("allMatrixTab") { MatrixTabs.syncAllTab() }

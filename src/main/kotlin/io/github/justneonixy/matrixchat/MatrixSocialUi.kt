@@ -5,6 +5,9 @@ package io.github.justneonixy.matrixchat
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -32,6 +35,7 @@ import org.polyfrost.oneconfig.api.ui.v1.theme.OneConfigTheme
  */
 object MatrixSocialState {
     var active by mutableStateOf(false)
+    var lobbyActive by mutableStateOf(false)
     var selected by mutableStateOf<String?>(null)
 }
 
@@ -87,5 +91,53 @@ fun MatrixSocialDetail(modifier: Modifier) {
         EmptyState("Pick a Matrix room or DM on the left.", modifier.fillMaxSize())
     } else {
         RoomView(key, room, modifier.fillMaxSize())
+    }
+}
+
+// ---------------------------------------------------------------- main menu (OneClient lobby)
+
+fun isMatrixLobbyActive(): Boolean = MatrixChatConfig.socialIntegration && MatrixSocialState.lobbyActive && MatrixSession.isLoggedIn
+
+/** The Matrix button on the main menu's Messages panel, next to the All / Direct / Groups chips. */
+@Composable
+fun MatrixLobbyEntry() {
+    if (!MatrixChatConfig.socialIntegration || !MatrixSession.isLoggedIn || MatrixSocialState.lobbyActive) return
+    val revision by MatrixTabs.changes.collectAsState()
+    val unread = remember(revision) { MatrixTabs.allRooms().keys.sumOf { MatrixTabs.unread(it) } }
+    Popup(
+        alignment = Alignment.TopStart,
+        offset = IntOffset(MatrixChatConfig.lobbyButtonX.toInt(), MatrixChatConfig.lobbyButtonY.toInt()),
+    ) {
+        TextButton(
+            text = if (unread > 0) "Matrix ($unread)" else "Matrix",
+            onClick = { MatrixSocialState.lobbyActive = true },
+        )
+    }
+}
+
+/** Replaces the whole Messages page while Matrix mode is on. */
+@Composable
+fun MatrixLobbyPage(onBack: () -> Unit) {
+    val theme = OneConfigTheme.current
+    val revision by MatrixTabs.changes.collectAsState()
+    val rooms = remember(revision) { sortedRooms() }
+    Row(
+        Modifier.fillMaxSize().padding(start = 36.dp, end = 36.dp, top = 88.dp, bottom = 72.dp),
+        horizontalArrangement = Arrangement.spacedBy(theme.spacing.l),
+    ) {
+        Column(Modifier.width(380.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(theme.spacing.m)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(theme.spacing.m)) {
+                TextButton("Polyfrost messages", onClick = { MatrixSocialState.lobbyActive = false })
+                TextButton("Back", onClick = { MatrixSocialState.lobbyActive = false; onBack() })
+            }
+            RoomList(
+                rooms = rooms,
+                selected = MatrixSocialState.selected,
+                revision = revision,
+                onSelect = { MatrixSocialState.selected = it },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        MatrixSocialDetail(Modifier.weight(1f).fillMaxHeight())
     }
 }

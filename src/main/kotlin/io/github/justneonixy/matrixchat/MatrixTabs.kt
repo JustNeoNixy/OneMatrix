@@ -16,7 +16,7 @@ import org.polyfrost.chatting.config.ChattingConfig
  * Everything in here must run on the game thread.
  */
 object MatrixTabs {
-    data class RoomRef(val roomId: String, val name: String, val isDirect: Boolean)
+    data class RoomRef(val roomId: String, val name: String, val isDirect: Boolean, val avatarUrl: String? = null)
 
     private const val ALL_TAB_NAME = "MX"
     private const val MAX_NAME = 14

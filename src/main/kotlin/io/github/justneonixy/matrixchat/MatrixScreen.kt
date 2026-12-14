@@ -53,6 +53,16 @@ data class ChatLine(
     val time: Long,
     val own: Boolean,
     val emote: Boolean,
+    val avatar: String? = null,
+    val attachment: Attachment? = null,
+)
+
+/** A file or image that came with a message. */
+data class Attachment(
+    val kind: String,
+    val name: String,
+    val url: String?,
+    val file: de.connect2x.trixnity.core.model.events.m.room.EncryptedFile?,
 )
 
 private val PANEL_WIDTH = 1040.dp
@@ -176,16 +186,15 @@ internal fun RoomList(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(theme.spacing.m),
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                (if (room.isDirect) "@ " else "# ") + room.name,
-                                Modifier.fillMaxWidth(),
-                                color = SelectionDefaults.itemContentColor(isSelected),
-                                style = OneConfigTheme.typography.label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Avatar(room.avatarUrl, room.name, 32.dp)
+                        Text(
+                            room.name,
+                            Modifier.weight(1f),
+                            color = SelectionDefaults.itemContentColor(isSelected),
+                            style = OneConfigTheme.typography.label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         if (unread > 0) {
                             Text(
                                 unread.toString(),
@@ -208,11 +217,8 @@ internal fun RoomView(key: String, room: MatrixTabs.RoomRef, modifier: Modifier 
     var draft by remember(key) { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    // Keep the newest message in view, and count what arrives while the window is open as read.
-    LaunchedEffect(lines.size) {
-        if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
-        MatrixTabs.markRead(key)
-    }
+    // Anything that arrives while this room is open counts as read.
+    LaunchedEffect(lines.size) { MatrixTabs.markRead(key) }
 
     fun send() {
         val text = draft.trim()
@@ -225,19 +231,28 @@ internal fun RoomView(key: String, room: MatrixTabs.RoomRef, modifier: Modifier 
         modifier = modifier.themedSurface(SurfaceKind.Card).padding(theme.spacing.l),
         verticalArrangement = Arrangement.spacedBy(theme.spacing.m),
     ) {
-        SectionHeader((if (room.isDirect) "@ " else "# ") + room.name, eyebrow = false)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(theme.spacing.m)) {
+            Avatar(room.avatarUrl, room.name, 36.dp)
+            Column {
+                Text(room.name, color = theme.textColor, style = OneConfigTheme.typography.label, maxLines = 1)
+                Text(if (room.isDirect) "Direct message" else "Room", color = theme.textColorSecondary, style = OneConfigTheme.typography.small)
+            }
+        }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (lines.isEmpty()) {
                 EmptyState("No messages loaded yet.", Modifier.fillMaxSize())
             } else {
                 ScrollContainer(listState, Modifier.fillMaxSize(), scrollbar = false) {
+                    // reverseLayout keeps the newest message at the bottom without any scrollTo calls
+                    // (scrolling from a LaunchedEffect collides with PolyPlus' Compose frame loop).
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         state = listState,
-                        verticalArrangement = Arrangement.spacedBy(theme.spacing.s),
+                        reverseLayout = true,
+                        verticalArrangement = Arrangement.spacedBy(theme.spacing.m),
                     ) {
-                        items(lines, key = { it.id }) { line -> MessageRow(line) }
+                        items(lines.asReversed(), key = { it.id }) { line -> MessageRow(line) }
                     }
                 }
             }
@@ -265,26 +280,37 @@ internal fun RoomView(key: String, room: MatrixTabs.RoomRef, modifier: Modifier 
 @Composable
 private fun MessageRow(line: ChatLine) {
     val theme = OneConfigTheme.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = theme.spacing.s)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(theme.spacing.s), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                line.sender,
-                color = if (line.own) theme.textColorSecondary else theme.textColor,
-                style = OneConfigTheme.typography.label,
-                maxLines = 1,
-            )
-            Text(
-                timeFormat.format(Date(line.time)),
-                color = theme.textColorSecondary,
-                style = OneConfigTheme.typography.small,
-            )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = theme.spacing.s),
+        horizontalArrangement = Arrangement.spacedBy(theme.spacing.m),
+    ) {
+        Avatar(line.avatar, line.sender, 32.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(theme.spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    line.sender,
+                    color = if (line.own) theme.textColorSecondary else theme.textColor,
+                    style = OneConfigTheme.typography.label,
+                    maxLines = 1,
+                )
+                Text(
+                    timeFormat.format(Date(line.time)),
+                    color = theme.textColorSecondary,
+                    style = OneConfigTheme.typography.small,
+                )
+            }
+            val att = line.attachment
+            if (att != null) {
+                AttachmentView(att, line.body)
+            } else {
+                Text(
+                    if (line.emote) "* ${line.sender} ${line.body}" else line.body,
+                    Modifier.fillMaxWidth(),
+                    color = theme.textColor,
+                    style = OneConfigTheme.typography.body,
+                )
+            }
         }
-        Text(
-            if (line.emote) "* ${line.sender} ${line.body}" else line.body,
-            Modifier.fillMaxWidth(),
-            color = theme.textColor,
-            style = OneConfigTheme.typography.body,
-        )
     }
 }
 
