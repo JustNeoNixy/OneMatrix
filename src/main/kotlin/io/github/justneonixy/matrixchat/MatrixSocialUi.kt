@@ -1,5 +1,5 @@
 @file:JvmName("MatrixSocialUi")
-@file:OptIn(ExperimentalOneConfigUiApi::class)
+@file:OptIn(ExperimentalOneConfigUiApi::class, org.polyfrost.design.ui.ExperimentalDesignUiApi::class)
 
 package io.github.justneonixy.matrixchat
 
