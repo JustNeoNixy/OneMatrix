@@ -2,7 +2,7 @@ mod.id = "onematrix"
 mod.name = "OneMatrix"
 mod.group = "dev.nixie"
 mod.version = "0.1.0"
-mod.description = "Matrix chat (with end-to-end encryption) inside Minecraft: a Matrix tab in OneClient's Social window, plus optional Chatting tabs."
+mod.description = "Matrix addon for the OneClient Social tab (with E2EE)"
 
 deps.fabric_loader = "0.19.3"
 deps.oneconfig = "1.11.2"

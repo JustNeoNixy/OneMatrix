@@ -1,6 +1,6 @@
 # OneMatrix
 
-Read and write [Matrix](https://matrix.org) messages from inside Minecraft. OneMatrix adds a Matrix tab to OneClient's Social window (in game and on the main menu), and, if you use [Chatting](https://modrinth.com/mod/chatting), lets you open rooms and DMs as chat tabs.
+Matrix addon for the OneClient Social tab, with end-to-end encryption. Read and write [Matrix](https://matrix.org) messages from inside Minecraft. OneMatrix adds a Matrix tab to OneClient's Social window (in game and on the main menu), and, if you use [Chatting](https://modrinth.com/mod/chatting), lets you open rooms and DMs as chat tabs.
 
 It's still early, so expect some bugs.
 
