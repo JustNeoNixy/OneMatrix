@@ -22,11 +22,12 @@ public class PolyPlusLobbyThreadsMixin {
         int changed,
         CallbackInfo ci
     ) {
-        if (MatrixSocialUi.lobbyListHook(list)) {
+        boolean replace = MatrixSocialUi.lobbyListHook(list);
+        // The chip goes first in both cases, so it stays visible while Matrix is open.
+        MatrixSocialUi.MatrixLobbyChip(composer, 0);
+        if (replace) {
             MatrixSocialUi.MatrixLobbyList(modifier, composer, 0);
             ci.cancel();
-        } else {
-            MatrixSocialUi.MatrixLobbyChip(composer, 0);
         }
     }
 }

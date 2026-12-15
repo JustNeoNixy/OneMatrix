@@ -238,8 +238,7 @@ internal fun RoomView(key: String, room: MatrixTabs.RoomRef, modifier: Modifier 
     val theme = OneConfigTheme.current
     val revision by MatrixTabs.changes.collectAsState()
     val favorite = remember(revision, key) { MatrixTabs.isFavorite(key) }
-    val lines by remember(room.roomId) { MatrixSession.timeline(room.roomId) }
-        .collectAsState(initial = emptyList())
+    val lines by remember(room.roomId) { MatrixSession.timeline(room.roomId) }.collectAsState()
     var draft by remember(key) { mutableStateOf("") }
     val listState = rememberLazyListState()
 
@@ -300,6 +299,8 @@ internal fun RoomView(key: String, room: MatrixTabs.RoomRef, modifier: Modifier 
                 label = "Message",
                 hidePlaceholderWhenFocused = true,
             )
+            TextButton("Paste image", onClick = { MatrixSession.sendClipboardImage(key) })
+            TextButton("Screenshot", onClick = { MatrixSession.sendLatestScreenshot(key) })
             TextButton("Send", onClick = ::send, style = ControlStyle.Primary)
         }
     }

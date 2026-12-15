@@ -11,6 +11,8 @@ import de.connect2x.trixnity.client.room
 import de.connect2x.trixnity.client.room.toFlowList
 import de.connect2x.trixnity.client.flatten
 import de.connect2x.trixnity.client.room.message.emote
+import de.connect2x.trixnity.client.room.message.image
+import io.ktor.http.ContentType
 import de.connect2x.trixnity.client.room.message.text
 import de.connect2x.trixnity.client.serverDiscovery
 import de.connect2x.trixnity.client.store.Room
@@ -237,6 +239,7 @@ object MatrixSession {
             runCatching { it.closeSuspending() }
         }
         client = null
+        clearLive()
         ChatOut.onGameThread {
             MatrixTabs.closeAll()
             MatrixTabs.updateRooms(emptyList())
@@ -472,11 +475,37 @@ object MatrixSession {
             withTimeoutOrNull(2.seconds) { c.user.getById(roomId, sender).firstOrNull()?.name } ?: sender.localpart
         }
 
-    /** The last messages of a room, newest at the end. Updates live (also when encrypted ones get decrypted). */
-    fun timeline(roomId: String): kotlinx.coroutines.flow.Flow<List<ChatLine>> {
-        val c = client ?: return flowOf(emptyList())
-        val id = RoomId(roomId)
-        return c.room.getLastTimelineEvents(id) {
+    private class LiveTimeline(val job: kotlinx.coroutines.Job, val state: kotlinx.coroutines.flow.MutableStateFlow<List<ChatLine>>)
+
+    /** Timelines of rooms opened this session. Kept (up to [MAX_LIVE]) so reopening a room is instant. */
+    private val live = object : LinkedHashMap<String, LiveTimeline>(16, 0.75f, true) {}
+    private const val MAX_LIVE = 8
+
+    private fun clearLive() = synchronized(live) {
+        live.values.forEach { it.job.cancel() }
+        live.clear()
+    }
+
+    /**
+     * The last messages of a room, newest at the end. Nothing is loaded until a room is opened for the
+     * first time; after that the timeline keeps updating in the background and reopening shows it at once.
+     */
+    fun timeline(roomId: String): kotlinx.coroutines.flow.StateFlow<List<ChatLine>> = synchronized(live) {
+        live[roomId]?.let { return it.state }
+        val c = client ?: return kotlinx.coroutines.flow.MutableStateFlow(emptyList())
+        val state = kotlinx.coroutines.flow.MutableStateFlow<List<ChatLine>>(emptyList())
+        val job = scope.launch { buildTimeline(c, RoomId(roomId)).collect { state.value = it } }
+        live[roomId] = LiveTimeline(job, state)
+        while (live.size > MAX_LIVE) {
+            val eldest = live.entries.first()
+            eldest.value.job.cancel()
+            live.remove(eldest.key)
+        }
+        state
+    }
+
+    private fun buildTimeline(c: MatrixClient, id: RoomId): kotlinx.coroutines.flow.Flow<List<ChatLine>> =
+        c.room.getLastTimelineEvents(id) {
             decryptionTimeout = 5.seconds
             fetchTimeout = 10.seconds
         }
@@ -497,7 +526,6 @@ object MatrixSession {
                     )
                 }
             }
-    }
 
     private suspend fun handleEvent(c: MatrixClient, event: TimelineEvent) {
         val roomId = event.roomId
@@ -577,6 +605,67 @@ object MatrixSession {
             }
         }
         // No local echo: the message shows up when the server sends it back (also from other devices).
+    }
+
+    /** Sends image bytes (PNG/JPEG) to a room, encrypted if the room is. */
+    fun sendImage(key: String, bytes: ByteArray, fileName: String) {
+        val c = client ?: return ChatOut.toast("Matrix Chat", "Not logged in.", isError = true)
+        val room = MatrixTabs.room(key) ?: return
+        scope.launch {
+            runCatching {
+                val dims = runCatching { javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(bytes)) }.getOrNull()
+                val type = if (fileName.endsWith(".jpg", true) || fileName.endsWith(".jpeg", true)) ContentType.Image.JPEG else ContentType.Image.PNG
+                c.room.sendMessage(RoomId(room.roomId)) {
+                    image(
+                        body = fileName,
+                        image = flowOf(bytes),
+                        fileName = fileName,
+                        type = type,
+                        size = bytes.size.toLong(),
+                        height = dims?.height,
+                        width = dims?.width,
+                    )
+                }
+            }.onFailure {
+                log.error("Image send failed", it)
+                ChatOut.toast("Matrix Chat", "Couldn't send the image: ${it.message}", isError = true)
+            }
+        }
+    }
+
+    /** Sends the image currently on the clipboard, if there is one. */
+    fun sendClipboardImage(key: String) {
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val png = runCatching {
+                val cb = java.awt.Toolkit.getDefaultToolkit().systemClipboard
+                if (!cb.isDataFlavorAvailable(java.awt.datatransfer.DataFlavor.imageFlavor)) return@runCatching null
+                val img = cb.getData(java.awt.datatransfer.DataFlavor.imageFlavor) as java.awt.Image
+                val w = img.getWidth(null)
+                val h = img.getHeight(null)
+                val bi = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+                bi.createGraphics().apply { drawImage(img, 0, 0, null); dispose() }
+                java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(bi, "png", it) }.toByteArray()
+            }.getOrNull()
+            if (png == null) {
+                ChatOut.toast("Matrix Chat", "No image on the clipboard (or this system doesn't allow reading it). Try the Screenshot button.", isError = true)
+            } else {
+                sendImage(key, png, "clipboard-${System.currentTimeMillis()}.png")
+            }
+        }
+    }
+
+    /** Sends the newest file from the game's screenshots folder (F2). */
+    fun sendLatestScreenshot(key: String) {
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val dir = net.fabricmc.loader.api.FabricLoader.getInstance().gameDir.resolve("screenshots")
+            val file = dir.toFile().listFiles { f -> f.extension.lowercase() in setOf("png", "jpg", "jpeg") }
+                ?.maxByOrNull { it.lastModified() }
+            if (file == null) {
+                ChatOut.toast("Matrix Chat", "No screenshots yet. Press F2 in game first.", isError = true)
+            } else {
+                sendImage(key, file.readBytes(), file.name)
+            }
+        }
     }
 
     // ------------------------------------------------------------------ verification
