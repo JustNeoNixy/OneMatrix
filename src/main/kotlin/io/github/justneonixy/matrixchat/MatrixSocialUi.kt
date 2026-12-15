@@ -144,7 +144,7 @@ private fun MatrixTabBar(modifier: Modifier = Modifier) {
     val select = TabHook.savedSelect ?: return
     val all = remember(tabs) { tabs.filterIsInstance<TabItem<Any?>>() + matrixItem() }
     TabHook.ownRow = true
-    try {
+    run {
         val style = TabHook.savedStyle
         val size = TabHook.savedSize
         val close = { v: Any? ->
@@ -159,9 +159,8 @@ private fun MatrixTabBar(modifier: Modifier = Modifier) {
         } else {
             TabRow(tabs = all, selected = MatrixTabKey as Any?, onSelect = close, modifier = modifier)
         }
-    } finally {
-        TabHook.ownRow = false
     }
+    TabHook.ownRow = false
 }
 
 /** Called from the mixins to decide whether the Matrix panes replace PolyPlus' own. */
