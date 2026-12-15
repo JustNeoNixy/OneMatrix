@@ -8,7 +8,7 @@ It's still early, so expect some bugs.
 
 - A **Matrix** tab next to Chats / Friends / Groups in the in-game Social window, and a Matrix chip in the main menu's Messages panel
 - Room list with avatars, last message and unread counts; favorite rooms stay at the top
-- Images and avatars show up in the chat. Send images with the Screenshot button (newest file from your screenshots folder) or Paste image (clipboard)
+- Images and avatars show up in the chat. Paste an image with Ctrl+V in the message box, add a caption if you like, and send
 - Encrypted rooms work (see below)
 - Pop-up notifications for new messages (OneMatrix settings: off, DMs only, everything)
 - Optional Chatting tabs for rooms and DMs, with unread counts and an `MX` tab with everything in one place

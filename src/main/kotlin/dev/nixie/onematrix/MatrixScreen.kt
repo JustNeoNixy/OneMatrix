@@ -16,6 +16,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -240,16 +247,36 @@ internal fun RoomView(key: String, room: MatrixTabs.RoomRef, modifier: Modifier 
     val favorite = remember(revision, key) { MatrixTabs.isFavorite(key) }
     val lines by remember(room.roomId) { MatrixSession.timeline(room.roomId) }.collectAsState()
     var draft by remember(key) { mutableStateOf("") }
+    var pending by remember(key) { mutableStateOf<PendingImage?>(null) }
+    var scrollNext by remember(key) { mutableStateOf(true) }
     val listState = rememberLazyListState()
 
     // Anything that arrives while this room is open counts as read.
     LaunchedEffect(lines.size) { MatrixTabs.markRead(key) }
 
+    // Stay at the bottom: on the first load, after you send something, and while you're already
+    // at the bottom when new messages arrive. requestScrollToItem only applies on the next layout, so it
+    // doesn't collide with composition like scrollToItem did.
+    LaunchedEffect(lines.size) {
+        if (lines.isNotEmpty() && (scrollNext || !listState.canScrollForward)) {
+            listState.requestScrollToItem(lines.lastIndex)
+            scrollNext = false
+        }
+    }
+
     fun send() {
         val text = draft.trim()
-        if (text.isEmpty()) return
-        MatrixSession.send(key, text)
+        val image = pending
+        if (image != null) {
+            MatrixSession.sendImage(key, image.bytes, image.name, text)
+            pending = null
+        } else if (text.isNotEmpty()) {
+            MatrixSession.send(key, text)
+        } else {
+            return
+        }
         draft = ""
+        scrollNext = true
     }
 
     Column(
@@ -271,17 +298,26 @@ internal fun RoomView(key: String, room: MatrixTabs.RoomRef, modifier: Modifier 
                 EmptyState("No messages loaded yet.", Modifier.fillMaxSize())
             } else {
                 ScrollContainer(listState, Modifier.fillMaxSize(), scrollbar = false) {
-                    // reverseLayout keeps the newest message at the bottom without any scrollTo calls
-                    // (scrolling from a LaunchedEffect collides with PolyPlus' Compose frame loop).
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         state = listState,
-                        reverseLayout = true,
                         verticalArrangement = Arrangement.spacedBy(theme.spacing.m),
                     ) {
-                        items(lines.asReversed(), key = { it.id }) { line -> MessageRow(line) }
+                        items(lines, key = { it.id }) { line -> MessageRow(line) }
                     }
                 }
+            }
+        }
+
+        pending?.let { image ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(theme.spacing.m)) {
+                Text(
+                    "Image attached (${image.width}x${image.height}). Add a caption if you want, then send.",
+                    Modifier.weight(1f),
+                    color = theme.textColorSecondary,
+                    style = OneConfigTheme.typography.small,
+                )
+                TextButton("Remove", onClick = { pending = null })
             }
         }
 
@@ -293,18 +329,32 @@ internal fun RoomView(key: String, room: MatrixTabs.RoomRef, modifier: Modifier 
             TextField(
                 value = draft,
                 onValueChange = { draft = it },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).onPreviewKeyEvent { e ->
+                    // Ctrl+V (Cmd+V on macOS) with an image on the clipboard attaches it instead of pasting text.
+                    if (e.type == KeyEventType.KeyDown && e.key == Key.V && (e.isCtrlPressed || e.isMetaPressed)) {
+                        val png = MatrixSession.clipboardPng()
+                        val size = png?.let { runCatching { javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(it)) }.getOrNull() }
+                        if (png != null && size != null) {
+                            pending = PendingImage(png, "image-${System.currentTimeMillis()}.png", size.width, size.height)
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                },
                 onSubmit = ::send,
                 placeholder = "Message ${room.name}",
                 label = "Message",
                 hidePlaceholderWhenFocused = true,
             )
-            TextButton("Paste image", onClick = { MatrixSession.sendClipboardImage(key) })
-            TextButton("Screenshot", onClick = { MatrixSession.sendLatestScreenshot(key) })
             TextButton("Send", onClick = ::send, style = ControlStyle.Primary)
         }
     }
 }
+
+private class PendingImage(val bytes: ByteArray, val name: String, val width: Int, val height: Int)
 
 @Composable
 private fun MessageRow(line: ChatLine) {

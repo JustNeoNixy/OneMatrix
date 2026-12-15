@@ -593,8 +593,8 @@ object MatrixSession {
         // No local echo: the message shows up when the server sends it back (also from other devices).
     }
 
-    /** Sends image bytes (PNG/JPEG) to a room, encrypted if the room is. */
-    fun sendImage(key: String, bytes: ByteArray, fileName: String) {
+    /** Sends image bytes (PNG/JPEG) to a room, encrypted if the room is. [caption] becomes the message text. */
+    fun sendImage(key: String, bytes: ByteArray, fileName: String, caption: String = "") {
         val c = client ?: return ChatOut.toast("OneMatrix", "Not logged in.", isError = true)
         val room = MatrixTabs.room(key) ?: return
         scope.launch {
@@ -603,7 +603,7 @@ object MatrixSession {
                 val type = if (fileName.endsWith(".jpg", true) || fileName.endsWith(".jpeg", true)) ContentType.Image.JPEG else ContentType.Image.PNG
                 c.room.sendMessage(RoomId(room.roomId)) {
                     image(
-                        body = fileName,
+                        body = caption.ifBlank { fileName },
                         image = flowOf(bytes),
                         fileName = fileName,
                         type = type,
@@ -619,40 +619,24 @@ object MatrixSession {
         }
     }
 
-    /** Sends the image currently on the clipboard, if there is one. */
-    fun sendClipboardImage(key: String) {
-        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val png = runCatching {
-                val cb = java.awt.Toolkit.getDefaultToolkit().systemClipboard
-                if (!cb.isDataFlavorAvailable(java.awt.datatransfer.DataFlavor.imageFlavor)) return@runCatching null
-                val img = cb.getData(java.awt.datatransfer.DataFlavor.imageFlavor) as java.awt.Image
-                val w = img.getWidth(null)
-                val h = img.getHeight(null)
-                val bi = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-                bi.createGraphics().apply { drawImage(img, 0, 0, null); dispose() }
-                java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(bi, "png", it) }.toByteArray()
-            }.getOrNull()
-            if (png == null) {
-                ChatOut.toast("OneMatrix", "No image on the clipboard (or this system doesn't allow reading it). Try the Screenshot button.", isError = true)
-            } else {
-                sendImage(key, png, "clipboard-${System.currentTimeMillis()}.png")
-            }
-        }
+    private val clipboardThread = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "OneMatrix clipboard").apply { isDaemon = true }
     }
 
-    /** Sends the newest file from the game's screenshots folder (F2). */
-    fun sendLatestScreenshot(key: String) {
-        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val dir = net.fabricmc.loader.api.FabricLoader.getInstance().gameDir.resolve("screenshots")
-            val file = dir.toFile().listFiles { f -> f.extension.lowercase() in setOf("png", "jpg", "jpeg") }
-                ?.maxByOrNull { it.lastModified() }
-            if (file == null) {
-                ChatOut.toast("OneMatrix", "No screenshots yet. Press F2 in game first.", isError = true)
-            } else {
-                sendImage(key, file.readBytes(), file.name)
-            }
-        }
-    }
+    /**
+     * The image on the system clipboard as PNG bytes, or null if there isn't one. AWT's clipboard can
+     * hang on some systems, so this gives up after half a second.
+     */
+    fun clipboardPng(): ByteArray? = runCatching {
+        clipboardThread.submit(java.util.concurrent.Callable {
+            val cb = java.awt.Toolkit.getDefaultToolkit().systemClipboard
+            if (!cb.isDataFlavorAvailable(java.awt.datatransfer.DataFlavor.imageFlavor)) return@Callable null
+            val img = cb.getData(java.awt.datatransfer.DataFlavor.imageFlavor) as java.awt.Image
+            val bi = java.awt.image.BufferedImage(img.getWidth(null), img.getHeight(null), java.awt.image.BufferedImage.TYPE_INT_ARGB)
+            bi.createGraphics().apply { drawImage(img, 0, 0, null); dispose() }
+            java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(bi, "png", it) }.toByteArray()
+        }).get(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }.getOrNull()
 
     // ------------------------------------------------------------------ verification
 

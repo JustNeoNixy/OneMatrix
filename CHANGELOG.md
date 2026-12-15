@@ -2,7 +2,7 @@
 - Renamed from Matrix Chat to OneMatrix
 - Matrix tab in OneClient's Social window, in game and on the main menu
 - Favorite rooms, last message previews, avatars, inline images
-- Send images from the clipboard or the latest screenshot
+- Paste images with Ctrl+V and send them with a caption
 - Room timelines are kept after the first open
 - Notifications with Reply / Open actions
 - Removed most /mx commands, rooms live in the Social window now
