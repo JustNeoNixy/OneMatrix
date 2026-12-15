@@ -5,22 +5,22 @@
     "name": "${mod_name}",
     "description": "${mod_description}",
     "authors": [
-        "JustNeoNixy"
+        "Nixie"
     ],
     "contact": {
-        "sources": "https://github.com/JustNeoNixy/matrix-chat"
+        "sources": "https://github.com/JustNeoNixy/OneMatrix"
     },
     "environment": "client",
     "entrypoints": {
         "client": [
             {
-                "value": "io.github.justneonixy.matrixchat.MatrixChat",
+                "value": "dev.nixie.onematrix.OneMatrix",
                 "adapter": "kotlin"
             }
         ]
     },
     "mixins": [
-        "matrixchat.mixins.json"
+        "onematrix.mixins.json"
     ],
     "depends": {
         "minecraft": "${minecraft_version_range}",

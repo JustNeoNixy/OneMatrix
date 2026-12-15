@@ -1,4 +1,4 @@
-package io.github.justneonixy.matrixchat
+package dev.nixie.onematrix
 
 import org.polyfrost.oneconfig.api.config.v1.Config
 import org.polyfrost.oneconfig.api.config.v1.annotations.Button
@@ -12,19 +12,19 @@ import org.polyfrost.oneconfig.api.config.v1.annotations.Text
 import org.polyfrost.oneconfig.api.ui.v1.keybind.KeybindHelper
 
 /**
- * Shows up in the OneConfig menu (right shift) as "Matrix Chat".
+ * Shows up in the OneConfig menu (right shift) as "OneMatrix".
  *
  * The password and recovery key fields are cleared as soon as they have been used,
- * so they never stay in config/oneconfig/.../matrixchat.json.
+ * so they never stay in config/oneconfig/.../onematrix.json.
  */
-object MatrixChatConfig : Config("matrixchat.json", null, "Matrix Chat", Category.UTILITY) {
+object OneMatrixConfig : Config("onematrix.json", null, "OneMatrix", Category.UTILITY) {
 
     // ---------------- Account ----------------
 
     @Info(
         title = "Connect your Matrix account",
         description = "Type your Matrix ID and password, then press Log in. Your server is found automatically. " +
-            "Minecraft shows up as a new device named \"Minecraft (Matrix Chat)\" in Element.",
+            "Minecraft shows up as a new device named \"Minecraft (OneMatrix)\" in Element.",
         category = "Account", subcategory = "Log in"
     )
     var loginInfo = ""

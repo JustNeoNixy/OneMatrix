@@ -1,4 +1,4 @@
-package io.github.justneonixy.matrixchat
+package dev.nixie.onematrix
 
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft

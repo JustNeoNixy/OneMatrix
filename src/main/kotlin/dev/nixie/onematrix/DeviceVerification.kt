@@ -1,4 +1,4 @@
-package io.github.justneonixy.matrixchat
+package dev.nixie.onematrix
 
 import de.connect2x.trixnity.client.MatrixClient
 import de.connect2x.trixnity.client.verification
@@ -42,12 +42,12 @@ object DeviceVerification {
 
                 is ActiveVerificationState.Done -> {
                     comparison = null
-                    ChatOut.toast("Matrix Chat", "Verified! Encrypted rooms will now decrypt.")
+                    ChatOut.toast("OneMatrix", "Verified! Encrypted rooms will now decrypt.")
                 }
 
                 is ActiveVerificationState.Cancel -> {
                     comparison = null
-                    ChatOut.toast("Matrix Chat", "Verification cancelled: ${state.content.reason}", isError = true)
+                    ChatOut.toast("OneMatrix", "Verification cancelled: ${state.content.reason}", isError = true)
                 }
 
                 else -> {}

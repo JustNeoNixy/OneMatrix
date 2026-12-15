@@ -1,7 +1,7 @@
 @file:JvmName("MatrixSocialUi")
 @file:OptIn(ExperimentalOneConfigUiApi::class, org.polyfrost.design.ui.ExperimentalDesignUiApi::class)
 
-package io.github.justneonixy.matrixchat
+package dev.nixie.onematrix
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,7 +66,7 @@ private object TabHook {
     var item: TabItem<Any?>? = null
 }
 
-private fun enabled() = MatrixChatConfig.socialIntegration && MatrixSession.isLoggedIn
+private fun enabled() = OneMatrixConfig.socialIntegration && MatrixSession.isLoggedIn
 
 private fun kindOf(value: Any?): Int {
     val name = (value as? Enum<*>)?.declaringJavaClass?.name ?: return KIND_NONE

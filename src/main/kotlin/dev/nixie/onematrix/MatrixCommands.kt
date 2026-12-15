@@ -1,4 +1,4 @@
-package io.github.justneonixy.matrixchat
+package dev.nixie.onematrix
 
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
@@ -66,7 +66,7 @@ object MatrixCommands {
 
     private fun requireLogin(): Boolean {
         if (MatrixSession.isLoggedIn) return true
-        ChatOut.error("Not logged in. Open OneConfig (right shift) > Matrix Chat to connect your account.")
+        ChatOut.error("Not logged in. Open OneConfig (right shift) > OneMatrix to connect your account.")
         return false
     }
 

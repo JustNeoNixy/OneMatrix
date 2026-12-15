@@ -1,9 +1,9 @@
-package io.github.justneonixy.matrixchat.mixin;
+package dev.nixie.onematrix.mixin;
 
 import androidx.compose.runtime.Composer;
 import androidx.compose.ui.Modifier;
 import com.llamalad7.mixinextras.sugar.Local;
-import io.github.justneonixy.matrixchat.MatrixSocialUi;
+import dev.nixie.onematrix.MatrixSocialUi;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = "org.polyfrost.polyplus.client.gui.gamesocial.LeftPaneKt")
 public class PolyPlusLeftPaneMixin {
     @Inject(method = "LeftPane", at = @At("HEAD"), cancellable = true, remap = false)
-    private static void matrixchat$left(
+    private static void onematrix$left(
         CallbackInfo ci,
         @Local(argsOnly = true) Modifier modifier,
         @Local(argsOnly = true) Composer composer

@@ -1,9 +1,9 @@
 {
   "required": false,
   "minVersion": "0.8",
-  "package": "io.github.justneonixy.matrixchat.mixin",
+  "package": "dev.nixie.onematrix.mixin",
   "compatibilityLevel": "JAVA_21",
-  "plugin": "io.github.justneonixy.matrixchat.mixin.MatrixMixinPlugin",
+  "plugin": "dev.nixie.onematrix.mixin.MatrixMixinPlugin",
   "client": [
     "PolyPlusLeftPaneMixin",
     "PolyPlusDetailPaneMixin",

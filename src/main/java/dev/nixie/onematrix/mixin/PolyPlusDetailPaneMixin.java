@@ -1,24 +1,24 @@
-package io.github.justneonixy.matrixchat.mixin;
+package dev.nixie.onematrix.mixin;
 
 import androidx.compose.runtime.Composer;
 import androidx.compose.ui.Modifier;
 import com.llamalad7.mixinextras.sugar.Local;
-import io.github.justneonixy.matrixchat.MatrixSocialUi;
+import dev.nixie.onematrix.MatrixSocialUi;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** The centre pane of the main menu's Messages panel (friends list), shown instead of a Matrix chat. */
-@Mixin(targets = "org.polyfrost.polyplus.client.gui.lobbysocial.SocialDirectoryKt")
-public class PolyPlusLobbyCenterMixin {
-    @Inject(method = "RosterPane", at = @At("HEAD"), cancellable = true, remap = false)
-    private static void matrixchat$roster(
+/** PolyPlus' right-hand pane (conversation, party, world, ...). */
+@Mixin(targets = "org.polyfrost.polyplus.client.gui.gamesocial.SocialWindowKt")
+public class PolyPlusDetailPaneMixin {
+    @Inject(method = "DetailPane", at = @At("HEAD"), cancellable = true, remap = false)
+    private static void onematrix$detail(
         CallbackInfo ci,
         @Local(argsOnly = true) Modifier modifier,
         @Local(argsOnly = true) Composer composer
     ) {
-        if (MatrixSocialUi.isMatrixLobbyActive()) {
+        if (MatrixSocialUi.isMatrixSocialActive()) {
             MatrixSocialUi.MatrixSocialDetail(modifier, composer, 0);
             ci.cancel();
         }

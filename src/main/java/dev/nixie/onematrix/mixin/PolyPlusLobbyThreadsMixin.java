@@ -1,7 +1,7 @@
-package io.github.justneonixy.matrixchat.mixin;
+package dev.nixie.onematrix.mixin;
 
 import androidx.compose.runtime.Composer;
-import io.github.justneonixy.matrixchat.MatrixSocialUi;
+import dev.nixie.onematrix.MatrixSocialUi;
 import androidx.compose.ui.Modifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = "org.polyfrost.polyplus.client.gui.lobbysocial.SocialRowsKt")
 public class PolyPlusLobbyThreadsMixin {
     @Inject(method = "ThreadList", at = @At("HEAD"), cancellable = true, remap = false)
-    private static void matrixchat$threads(
+    private static void onematrix$threads(
         @Coerce Object state,
         @Coerce Object list,
         @Coerce Object snapshot,

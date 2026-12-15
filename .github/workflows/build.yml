@@ -88,6 +88,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: matrix-chat-${{ matrix.version }}
+          name: OneMatrix-${{ matrix.version }}
           path: ${{ steps.jar.outputs.path }}
           if-no-files-found: error

@@ -1,4 +1,4 @@
-package io.github.justneonixy.matrixchat.mixin;
+package dev.nixie.onematrix.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
 

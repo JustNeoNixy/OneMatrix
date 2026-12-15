@@ -27,4 +27,4 @@ stonecutter {
     }
 }
 
-rootProject.name = "matrix-chat"
+rootProject.name = "OneMatrix"

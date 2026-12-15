@@ -1,4 +1,4 @@
-package io.github.justneonixy.matrixchat.mixin;
+package dev.nixie.onematrix.mixin;
 
 import net.fabricmc.loader.api.FabricLoader;
 import org.objectweb.asm.Opcodes;
@@ -47,7 +47,7 @@ public class MatrixMixinPlugin implements IMixinConfigPlugin {
         patchTabRow(targetClass);
     }
 
-    private static final String UI = "io/github/justneonixy/matrixchat/MatrixSocialUi";
+    private static final String UI = "dev/nixie/onematrix/MatrixSocialUi";
     private static final String COMP = "org/polyfrost/design/ui/components/";
     private static final String HEAD = "(Ljava/util/List;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;"
         + "Landroidx/compose/ui/Modifier;L" + COMP + "TabStyle;L" + COMP + "ControlSize;";

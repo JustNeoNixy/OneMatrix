@@ -1,4 +1,4 @@
-package io.github.justneonixy.matrixchat
+package dev.nixie.onematrix
 
 import org.polyfrost.oneconfig.api.notifications.v1.NotificationAction
 import org.polyfrost.oneconfig.api.notifications.v1.NotificationType
@@ -10,9 +10,9 @@ object MatrixNotifier {
     private const val DMS_ONLY = 1
 
     fun onMessage(key: String, room: MatrixTabs.RoomRef, sender: String, body: String) {
-        val mode = MatrixChatConfig.notifyMode
+        val mode = OneMatrixConfig.notifyMode
         if (mode == OFF || (mode == DMS_ONLY && !room.isDirect)) return
-        if (!MatrixChatConfig.notifyWhileViewing && MatrixTabs.isViewing(key)) return
+        if (!OneMatrixConfig.notifyWhileViewing && MatrixTabs.isViewing(key)) return
         if (MatrixScreen.openRoomKey == key) return
 
         val title = if (room.isDirect) sender else "$sender in ${room.name}"
@@ -21,7 +21,7 @@ object MatrixNotifier {
             title = title,
             message = preview,
             type = NotificationType.INFO,
-            durationMillis = MatrixChatConfig.notifySeconds.toLong() * 1000L,
+            durationMillis = OneMatrixConfig.notifySeconds.toLong() * 1000L,
             actions = listOf(
                 NotificationAction("Reply", true, Runnable { MatrixScreen.open(key) }),
                 NotificationAction("Open tab", false, Runnable { MatrixTabs.open(key, true) }),

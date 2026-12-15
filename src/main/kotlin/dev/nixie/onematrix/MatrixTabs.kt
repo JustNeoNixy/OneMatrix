@@ -1,4 +1,4 @@
-package io.github.justneonixy.matrixchat
+package dev.nixie.onematrix
 
 import org.polyfrost.chatting.chat.ChatTab
 import org.polyfrost.chatting.chat.ChatTabs
@@ -47,15 +47,15 @@ object MatrixTabs {
 
     fun isFavorite(key: String): Boolean {
         val id = rooms[key]?.roomId ?: return false
-        return id in MatrixChatConfig.favoriteRooms.split(' ')
+        return id in OneMatrixConfig.favoriteRooms.split(' ')
     }
 
     fun toggleFavorite(key: String) {
         val id = rooms[key]?.roomId ?: return
-        val set = MatrixChatConfig.favoriteRooms.split(' ').filter { it.isNotBlank() }.toMutableList()
+        val set = OneMatrixConfig.favoriteRooms.split(' ').filter { it.isNotBlank() }.toMutableList()
         if (!set.remove(id)) set.add(id)
-        MatrixChatConfig.favoriteRooms = set.joinToString(" ")
-        MatrixChatConfig.save()
+        OneMatrixConfig.favoriteRooms = set.joinToString(" ")
+        OneMatrixConfig.save()
         changed()
     }
 
@@ -104,7 +104,6 @@ object MatrixTabs {
         changed()
     }
 
-    fun keyFor(roomId: String): String? = keyByRoomId[roomId]
 
     /** Registers a single room right away (e.g. a brand-new DM whose first message beat the room list). */
     fun ensureRoom(room: RoomRef): String =
@@ -117,16 +116,6 @@ object MatrixTabs {
 
     fun allRooms(): Map<String, RoomRef> = rooms
 
-    fun openKeys(): Set<String> = openTabs.keys
-
-    /** Finds a room by key, exact name, room ID or (for DMs) the other user's ID. */
-    fun find(query: String): String? {
-        val q = query.trim()
-        if (q in rooms) return q
-        keyByRoomId[q]?.let { return it }
-        rooms.entries.firstOrNull { it.value.name.equals(q, ignoreCase = true) }?.let { return it.key }
-        return MatrixSession.dmKeyForUser(q)
-    }
 
     private fun slug(name: String): String {
         val s = name.lowercase()
@@ -185,7 +174,7 @@ object MatrixTabs {
         val room = rooms[key] ?: return
         if (!own) lastActiveKey = key
         if (!isOpen(key)) {
-            val auto = if (room.isDirect) MatrixChatConfig.autoOpenDmTabs else MatrixChatConfig.autoOpenRoomTabs
+            val auto = if (room.isDirect) OneMatrixConfig.autoOpenDmTabs else OneMatrixConfig.autoOpenRoomTabs
             if (!auto) return
             open(key, select = false)
         }
@@ -212,7 +201,7 @@ object MatrixTabs {
 
     /** Re-adds/removes the "MX" tab to match the setting. */
     fun syncAllTab() {
-        val want = MatrixChatConfig.allMatrixTab && MatrixSession.isLoggedIn
+        val want = OneMatrixConfig.allMatrixTab && MatrixSession.isLoggedIn
         val tab = allTab
         if (want && tab == null) {
             allTab = newTab(
@@ -228,16 +217,16 @@ object MatrixTabs {
 
     /** Reopens the tabs from last time. */
     fun restoreSavedTabs() {
-        if (!MatrixChatConfig.rememberTabs) return
-        MatrixChatConfig.savedTabs.split(' ').filter { it.isNotBlank() }.forEach { roomId ->
+        if (!OneMatrixConfig.rememberTabs) return
+        OneMatrixConfig.savedTabs.split(' ').filter { it.isNotBlank() }.forEach { roomId ->
             keyByRoomId[roomId]?.let { open(it, select = false) }
         }
     }
 
     private fun saveOpenTabs() {
-        if (!MatrixChatConfig.rememberTabs) return
-        MatrixChatConfig.savedTabs = openTabs.keys.mapNotNull { rooms[it]?.roomId }.joinToString(" ")
-        MatrixChatConfig.save()
+        if (!OneMatrixConfig.rememberTabs) return
+        OneMatrixConfig.savedTabs = openTabs.keys.mapNotNull { rooms[it]?.roomId }.joinToString(" ")
+        OneMatrixConfig.save()
     }
 
     /** Chatting's ChatTab is immutable, so "renaming" means swapping in a new object at the same spot. */
@@ -265,7 +254,7 @@ object MatrixTabs {
         var name = (if (room.isDirect) "@" else "#") + room.name
         if (name.length > MAX_NAME) name = name.take(MAX_NAME - 1) + "…"
         val count = unread[key] ?: 0
-        if (MatrixChatConfig.unreadCounts && count > 0) name += " ($count)"
+        if (OneMatrixConfig.unreadCounts && count > 0) name += " ($count)"
         return newTab(name = name, startsWith = listOf(linePrefix(key)), prefix = "/mx send $key ")
     }
 

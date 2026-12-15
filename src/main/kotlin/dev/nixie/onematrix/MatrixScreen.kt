@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalOneConfigUiApi::class)
 
-package io.github.justneonixy.matrixchat
+package dev.nixie.onematrix
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,7 +92,7 @@ class MatrixScreen(initialRoomKey: String?) : OneConfigComposeScreen() {
 
         fun open(roomKey: String?) {
             if (!MatrixSession.isLoggedIn) {
-                ChatOut.error("Not logged in. Open OneConfig > Matrix Chat to connect your account.")
+                ChatOut.error("Not logged in. Open OneConfig > OneMatrix to connect your account.")
                 return
             }
             ChatOut.onGameThread { OneConfigScreens.display(MatrixScreen(roomKey)) }

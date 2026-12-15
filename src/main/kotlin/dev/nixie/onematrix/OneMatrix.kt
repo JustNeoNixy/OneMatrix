@@ -1,12 +1,12 @@
-package io.github.justneonixy.matrixchat
+package dev.nixie.onematrix
 
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 
-object MatrixChat : ClientModInitializer {
+object OneMatrix : ClientModInitializer {
     override fun onInitializeClient() {
-        MatrixChatConfig.preload()
+        OneMatrixConfig.preload()
         MatrixCommands.register()
 
         // Wait until the game (and Chatting) is fully started before touching tabs or the network.

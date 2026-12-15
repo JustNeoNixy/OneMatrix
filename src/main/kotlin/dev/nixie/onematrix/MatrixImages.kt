@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalOneConfigUiApi::class)
 
-package io.github.justneonixy.matrixchat
+package dev.nixie.onematrix
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background

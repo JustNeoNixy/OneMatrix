@@ -1,4 +1,4 @@
-package io.github.justneonixy.matrixchat
+package dev.nixie.onematrix
 
 import de.connect2x.trixnity.client.CryptoDriverModule
 import de.connect2x.trixnity.client.MatrixClient
@@ -76,15 +76,19 @@ import kotlin.time.Duration.Companion.seconds
  * handed to the game thread via [ChatOut.onGameThread].
  */
 object MatrixSession {
-    private val log = LoggerFactory.getLogger("MatrixChat")
+    private val log = LoggerFactory.getLogger("OneMatrix")
 
     /** Keys and cache live here, NOT in config/, so they don't end up in shared modpacks/configs. */
-    private val dataDir: Path = FabricLoader.getInstance().gameDir.resolve("matrixchat-data")
+    private val dataDir: Path = FabricLoader.getInstance().gameDir.resolve("onematrix-data").also { dir ->
+        // folder used by the first builds (when the mod was called Matrix Chat)
+        val old = dir.resolveSibling("matrixchat-data")
+        if (!java.nio.file.Files.exists(dir) && java.nio.file.Files.exists(old)) runCatching { java.nio.file.Files.move(old, dir) }
+    }
 
     // Our own threads, with the mod's class loader as context class loader. H2/R2DBC look up
     // their drivers through ServiceLoader, which needs to see the jars nested inside this mod.
     private val dispatcher = Executors.newFixedThreadPool(4) { r ->
-        Thread(r, "MatrixChat").apply {
+        Thread(r, "OneMatrix").apply {
             isDaemon = true
             contextClassLoader = MatrixSession::class.java.classLoader
         }
@@ -110,13 +114,13 @@ object MatrixSession {
 
     /** Called once at game start: reconnects if we were logged in last time. */
     fun restoreIfLoggedIn() {
-        if (!MatrixChatConfig.loggedIn) return
+        if (!OneMatrixConfig.loggedIn) return
         scope.launch {
             lifecycle.withLock {
                 runCatching { startClient(authProviderData = null) }
                     .onFailure {
                         log.error("Could not restore Matrix session", it)
-                        ChatOut.error("Couldn't reconnect to Matrix (${it.message}). Log in again in OneConfig > Matrix Chat.")
+                        ChatOut.error("Couldn't reconnect to Matrix (${it.message}). Log in again in OneConfig > OneMatrix.")
                     }
             }
         }
@@ -132,11 +136,11 @@ object MatrixSession {
 
     fun login(matrixId: String, password: String, homeserverOverride: String, recoveryKey: String = "") {
         if (!matrixId.startsWith("@") || ':' !in matrixId) {
-            ChatOut.toast("Matrix Chat", "Matrix ID must look like @name:server.org", isError = true)
+            ChatOut.toast("OneMatrix", "Matrix ID must look like @name:server.org", isError = true)
             return
         }
         if (password.isEmpty()) {
-            ChatOut.toast("Matrix Chat", "Enter your password first.", isError = true)
+            ChatOut.toast("OneMatrix", "Enter your password first.", isError = true)
             return
         }
         ChatOut.info("Logging in as $matrixId...")
@@ -162,7 +166,7 @@ object MatrixSession {
                         baseUrl = baseUrl,
                         identifier = IdentifierType.User(userId.full),
                         password = password,
-                        initialDeviceDisplayName = "Minecraft (Matrix Chat)",
+                        initialDeviceDisplayName = "Minecraft (OneMatrix)",
                         httpClientEngine = httpEngine,
                     ).getOrElse {
                         throw IllegalStateException(
@@ -171,12 +175,12 @@ object MatrixSession {
                         )
                     }
                     startClient(auth)
-                    MatrixChatConfig.loggedIn = true
-                    MatrixChatConfig.matrixId = userId.full
-                    ChatOut.onGameThread { MatrixChatConfig.save() }
+                    OneMatrixConfig.loggedIn = true
+                    OneMatrixConfig.matrixId = userId.full
+                    ChatOut.onGameThread { OneMatrixConfig.save() }
                 }.onFailure {
                     log.error("Matrix login failed", it)
-                    ChatOut.toast("Matrix Chat", "Login failed: ${it.message}", isError = true)
+                    ChatOut.toast("OneMatrix", "Login failed: ${it.message}", isError = true)
                 }
             }
         }
@@ -188,10 +192,10 @@ object MatrixSession {
                 val c = client
                 if (c != null) runCatching { c.logout() }.onFailure { log.warn("Server logout failed", it) }
                 stopClient(deleteData = true)
-                MatrixChatConfig.loggedIn = false
-                MatrixChatConfig.savedTabs = ""
-                ChatOut.onGameThread { MatrixChatConfig.save() }
-                ChatOut.toast("Matrix Chat", "Logged out and removed local Matrix data.")
+                OneMatrixConfig.loggedIn = false
+                OneMatrixConfig.savedTabs = ""
+                ChatOut.onGameThread { OneMatrixConfig.save() }
+                ChatOut.toast("OneMatrix", "Logged out and removed local Matrix data.")
             }
         }
     }
@@ -217,7 +221,7 @@ object MatrixSession {
             authProviderData = authProviderData,
             coroutineContext = dispatcher,
         ) {
-            name = "MatrixChat"
+            name = "OneMatrix"
             httpClientEngine = httpEngine
         }.getOrThrow()
 
@@ -263,7 +267,7 @@ object MatrixSession {
 
     private suspend fun announceWhenReady(c: MatrixClient) {
         c.initialSyncDone.first { it }
-        ChatOut.toast("Matrix Chat", "Connected as ${c.userId.full}")
+        ChatOut.toast("OneMatrix", "Connected as ${c.userId.full}")
         ChatOut.onGameThread {
             MatrixTabs.syncAllTab()
             MatrixTabs.restoreSavedTabs()
@@ -293,7 +297,7 @@ object MatrixSession {
             state !is SelfVerificationMethods.CrossSigningEnabled -> {}
             !wasFresh -> ChatOut.info(
                 "This login isn't verified yet, so encrypted rooms may show [unable to decrypt]. " +
-                    "Type /mx verify, or use the Verify buttons in OneConfig > Matrix Chat."
+                    "Type /mx verify, or use the Verify buttons in OneConfig > OneMatrix."
             )
             key != null -> verifyWithSecret(state, key)
             else -> startDeviceVerification(c, state)
@@ -305,24 +309,24 @@ object MatrixSession {
         val method = state.methods.filterIsInstance<SelfVerificationMethod.CrossSignedDeviceVerification>().firstOrNull()
         if (method == null) {
             ChatOut.info(
-                "No other device to verify with. Paste your recovery key in OneConfig > Matrix Chat and press Verify."
+                "No other device to verify with. Paste your recovery key in OneConfig > OneMatrix and press Verify."
             )
             return
         }
         method.createDeviceVerification()
             .onSuccess { DeviceVerification.run(it, weRequested = true) }
-            .onFailure { ChatOut.toast("Matrix Chat", "Couldn't start verification: ${it.message}", isError = true) }
+            .onFailure { ChatOut.toast("OneMatrix", "Couldn't start verification: ${it.message}", isError = true) }
     }
 
     /** `/mx verify` and the "Verify with another device" button. */
     fun verifyWithOtherDevice() {
-        val c = client ?: return ChatOut.toast("Matrix Chat", "Log in first.", isError = true)
+        val c = client ?: return ChatOut.toast("OneMatrix", "Log in first.", isError = true)
         scope.launch {
             when (val state = awaitSelfVerificationState(c)) {
-                null -> ChatOut.toast("Matrix Chat", "Still syncing, try again in a moment.", isError = true)
-                is SelfVerificationMethods.AlreadyCrossSigned -> ChatOut.toast("Matrix Chat", "This login is already verified.")
+                null -> ChatOut.toast("OneMatrix", "Still syncing, try again in a moment.", isError = true)
+                is SelfVerificationMethods.AlreadyCrossSigned -> ChatOut.toast("OneMatrix", "This login is already verified.")
                 is SelfVerificationMethods.CrossSigningEnabled -> startDeviceVerification(c, state)
-                else -> ChatOut.toast("Matrix Chat", "Nothing to verify against (no recovery key set up in Element).", isError = true)
+                else -> ChatOut.toast("OneMatrix", "Nothing to verify against (no recovery key set up in Element).", isError = true)
             }
         }
     }
@@ -347,16 +351,16 @@ object MatrixSession {
         }
         when {
             result == null -> ChatOut.toast(
-                "Matrix Chat",
+                "OneMatrix",
                 if (looksLikeKey) "Recovery key verification isn't available for this account."
                 else "That isn't a recovery key, and this account has no passphrase.",
                 isError = true,
             )
             result.isSuccess -> ChatOut.toast(
-                "Matrix Chat",
+                "OneMatrix",
                 "Verified! Encrypted rooms will now decrypt (older messages load from key backup).",
             )
-            else -> ChatOut.toast("Matrix Chat", "Wrong key: ${result.exceptionOrNull()?.message}", isError = true)
+            else -> ChatOut.toast("OneMatrix", "Wrong key: ${result.exceptionOrNull()?.message}", isError = true)
         }
     }
 
@@ -382,7 +386,7 @@ object MatrixSession {
     private suspend fun listenForMessages(c: MatrixClient) {
         val startedAt = System.currentTimeMillis()
         c.room.getTimelineEventsFromNowOn(decryptionTimeout = 10.seconds).collect { event ->
-            if (!MatrixChatConfig.enabled) return@collect
+            if (!OneMatrixConfig.enabled) return@collect
             // The first sync after logging in contains old history. That belongs in the window, not in chat.
             if (event.event.originTimestamp < startedAt - 60_000) return@collect
             val id = event.eventId.full
@@ -566,28 +570,10 @@ object MatrixSession {
         return room.roomId.full
     }
 
-    /** For `/mx open @friend:server`: the DM room with that user, if we have one. */
-    fun dmKeyForUser(userId: String): String? {
-        if (!userId.startsWith("@")) return null
-        val c = client ?: return null
-        val localpart = UserId(userId).localpart
-        return MatrixTabs.allRooms().entries.firstOrNull { (_, room) ->
-            room.isDirect && room.name.equals(localpart, ignoreCase = true)
-        }?.key ?: runCatching {
-            runBlocking {
-                withTimeoutOrNull(1.seconds) {
-                    MatrixTabs.allRooms().entries.firstOrNull { (_, room) ->
-                        room.isDirect && c.user.getById(RoomId(room.roomId), UserId(userId)).first() != null
-                    }?.key
-                }
-            }
-        }.getOrNull()
-    }
-
     // ------------------------------------------------------------------ outgoing
 
     fun send(key: String, text: String, emote: Boolean = false) {
-        val c = client ?: return ChatOut.error("Not logged in. Open OneConfig > Matrix Chat to log in.")
+        val c = client ?: return ChatOut.error("Not logged in. Open OneConfig > OneMatrix to log in.")
         val room = MatrixTabs.room(key) ?: return ChatOut.error("Unknown room '$key'. Try /mx rooms")
         if (text.isBlank()) return
         scope.launch {
@@ -609,7 +595,7 @@ object MatrixSession {
 
     /** Sends image bytes (PNG/JPEG) to a room, encrypted if the room is. */
     fun sendImage(key: String, bytes: ByteArray, fileName: String) {
-        val c = client ?: return ChatOut.toast("Matrix Chat", "Not logged in.", isError = true)
+        val c = client ?: return ChatOut.toast("OneMatrix", "Not logged in.", isError = true)
         val room = MatrixTabs.room(key) ?: return
         scope.launch {
             runCatching {
@@ -628,7 +614,7 @@ object MatrixSession {
                 }
             }.onFailure {
                 log.error("Image send failed", it)
-                ChatOut.toast("Matrix Chat", "Couldn't send the image: ${it.message}", isError = true)
+                ChatOut.toast("OneMatrix", "Couldn't send the image: ${it.message}", isError = true)
             }
         }
     }
@@ -647,7 +633,7 @@ object MatrixSession {
                 java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(bi, "png", it) }.toByteArray()
             }.getOrNull()
             if (png == null) {
-                ChatOut.toast("Matrix Chat", "No image on the clipboard (or this system doesn't allow reading it). Try the Screenshot button.", isError = true)
+                ChatOut.toast("OneMatrix", "No image on the clipboard (or this system doesn't allow reading it). Try the Screenshot button.", isError = true)
             } else {
                 sendImage(key, png, "clipboard-${System.currentTimeMillis()}.png")
             }
@@ -661,7 +647,7 @@ object MatrixSession {
             val file = dir.toFile().listFiles { f -> f.extension.lowercase() in setOf("png", "jpg", "jpeg") }
                 ?.maxByOrNull { it.lastModified() }
             if (file == null) {
-                ChatOut.toast("Matrix Chat", "No screenshots yet. Press F2 in game first.", isError = true)
+                ChatOut.toast("OneMatrix", "No screenshots yet. Press F2 in game first.", isError = true)
             } else {
                 sendImage(key, file.readBytes(), file.name)
             }
@@ -671,23 +657,23 @@ object MatrixSession {
     // ------------------------------------------------------------------ verification
 
     fun verify(recoveryKeyOrPassphrase: String) {
-        val c = client ?: return ChatOut.toast("Matrix Chat", "Log in first.", isError = true)
+        val c = client ?: return ChatOut.toast("OneMatrix", "Log in first.", isError = true)
         val secret = recoveryKeyOrPassphrase.trim()
-        if (secret.isEmpty()) return ChatOut.toast("Matrix Chat", "Paste your recovery key first.", isError = true)
+        if (secret.isEmpty()) return ChatOut.toast("OneMatrix", "Paste your recovery key first.", isError = true)
         ChatOut.info("Verifying this login...")
         scope.launch {
             when (val state = awaitSelfVerificationState(c)) {
-                null -> ChatOut.toast("Matrix Chat", "Still syncing, try again in a moment.", isError = true)
+                null -> ChatOut.toast("OneMatrix", "Still syncing, try again in a moment.", isError = true)
                 is SelfVerificationMethods.AlreadyCrossSigned ->
-                    ChatOut.toast("Matrix Chat", "This login is already verified.")
+                    ChatOut.toast("OneMatrix", "This login is already verified.")
                 is SelfVerificationMethods.NoCrossSigningEnabled ->
                     ChatOut.toast(
-                        "Matrix Chat",
+                        "OneMatrix",
                         "Your account has no recovery key set up yet. Set one up in Element first.",
                         isError = true,
                     )
                 is SelfVerificationMethods.CrossSigningEnabled -> verifyWithSecret(state, secret)
-                else -> ChatOut.toast("Matrix Chat", "Can't verify right now.", isError = true)
+                else -> ChatOut.toast("OneMatrix", "Can't verify right now.", isError = true)
             }
         }
     }
@@ -697,7 +683,7 @@ object MatrixSession {
     fun printStatus() {
         val c = client
         if (c == null) {
-            ChatOut.info(if (MatrixChatConfig.loggedIn) "Connecting..." else "Not logged in.")
+            ChatOut.info(if (OneMatrixConfig.loggedIn) "Connecting..." else "Not logged in.")
             return
         }
         scope.launch {
