@@ -45,6 +45,20 @@ object MatrixTabs {
     /** Last message seen per room (text, time), shown under the room name in the lists. */
     private val previews = hashMapOf<String, Pair<String, Long>>()
 
+    fun isFavorite(key: String): Boolean {
+        val id = rooms[key]?.roomId ?: return false
+        return id in MatrixChatConfig.favoriteRooms.split(' ')
+    }
+
+    fun toggleFavorite(key: String) {
+        val id = rooms[key]?.roomId ?: return
+        val set = MatrixChatConfig.favoriteRooms.split(' ').filter { it.isNotBlank() }.toMutableList()
+        if (!set.remove(id)) set.add(id)
+        MatrixChatConfig.favoriteRooms = set.joinToString(" ")
+        MatrixChatConfig.save()
+        changed()
+    }
+
     fun preview(key: String): Pair<String, Long>? = previews[key]
 
     fun setPreview(key: String, text: String, time: Long) {

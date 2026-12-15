@@ -8,7 +8,9 @@
     "PolyPlusLeftPaneMixin",
     "PolyPlusDetailPaneMixin",
     "PolyPlusTabRowMixin",
-    "PolyPlusLobbyPageMixin"
+    "PolyPlusLobbyThreadsMixin",
+    "PolyPlusLobbyCenterMixin",
+    "PolyPlusLobbyConversationMixin"
   ],
   "injectors": {
     "defaultRequire": 0

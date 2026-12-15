@@ -202,32 +202,70 @@ fun MatrixSocialDetail(modifier: Modifier) {
 }
 
 // ---------------------------------------------------------------- main menu (OneClient lobby)
+//
+// The Messages panel there draws its All / Direct / Groups filters by hand (not with TabRow), so
+// the Matrix tab is a chip of our own placed between those chips and the conversation list. While
+// it is selected, PolyPlus' own list is replaced by ours and the centre pane shows the chat.
 
 fun isMatrixLobbyActive(): Boolean = enabled() && MatrixSocialState.lobbyActive
 
-/** Replaces the whole Messages page while the Matrix chip is selected. */
+private object LobbyHook {
+    var list: Any? = null
+}
+
+/** PolyPlus' ThreadFilter value we park its own filter on while Matrix is open (hidden unless you're staff). */
+private fun setPolyFilter(list: Any, name: String) {
+    runCatching {
+        val m = list.javaClass.methods.first { it.name == "setChosen" }
+        val value = m.parameterTypes[0].enumConstants.first { (it as Enum<*>).name == name }
+        m.invoke(list, value)
+    }
+}
+
+private fun polyFilter(list: Any): String? =
+    runCatching { (list.javaClass.methods.first { it.name == "getChosen" }.invoke(list) as Enum<*>).name }.getOrNull()
+
+/** Called at the top of PolyPlus' thread list: adds our chip, or swaps the list. Returns true to replace the list. */
+fun lobbyListHook(list: Any?): Boolean {
+    if (!enabled() || list == null) return false
+    LobbyHook.list = list
+    if (MatrixSocialState.lobbyActive && polyFilter(list) != "Special") {
+        // PolyPlus' own chip was clicked: leave Matrix mode.
+        MatrixSocialState.lobbyActive = false
+    }
+    return MatrixSocialState.lobbyActive
+}
+
 @Composable
-fun MatrixLobbyPage(onBack: () -> Unit) {
-    val theme = OneConfigTheme.current
+fun MatrixLobbyChip() {
+    if (!enabled()) return
+    val revision by MatrixTabs.changes.collectAsState()
+    val unread = remember(revision) { totalUnread() }
+    val active = MatrixSocialState.lobbyActive
+    TabHook.ownRow = true
+    TabRow(
+        tabs = listOf(TabItem<Any?>(MatrixTabKey, if (unread > 0) "Matrix ($unread)" else "Matrix")),
+        selected = (if (active) MatrixTabKey else null) as Any?,
+        onSelect = {
+            LobbyHook.list?.let { l -> setPolyFilter(l, "Special") }
+            MatrixSocialState.lobbyActive = true
+        },
+        style = TabStyle.Chips,
+    )
+    TabHook.ownRow = false
+}
+
+/** Our conversation list, drawn where PolyPlus' list would be. */
+@Composable
+fun MatrixLobbyList(modifier: Modifier) {
     val revision by MatrixTabs.changes.collectAsState()
     val rooms = remember(revision) { sortedRooms() }
-    Row(
-        Modifier.fillMaxSize().padding(start = 36.dp, end = 36.dp, top = 88.dp, bottom = 72.dp),
-        horizontalArrangement = Arrangement.spacedBy(theme.spacing.l),
-    ) {
-        Column(Modifier.width(380.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(theme.spacing.m)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(theme.spacing.m)) {
-                TextButton("Back", onClick = { MatrixSocialState.lobbyActive = false; onBack() })
-                MatrixTabBar()
-            }
-            RoomList(
-                rooms = rooms,
-                selected = MatrixSocialState.selected,
-                revision = revision,
-                onSelect = { MatrixSocialState.selected = it },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        MatrixSocialDetail(Modifier.weight(1f).fillMaxHeight())
-    }
+    RoomList(
+        rooms = rooms,
+        selected = MatrixSocialState.selected,
+        revision = revision,
+        onSelect = { MatrixSocialState.selected = it },
+        modifier = modifier,
+        framed = false,
+    )
 }

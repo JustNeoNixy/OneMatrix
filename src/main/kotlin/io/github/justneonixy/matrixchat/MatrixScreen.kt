@@ -70,7 +70,7 @@ private val PANEL_MAX_HEIGHT = 680.dp
 
 /**
  * Experimental: a Matrix client window inside Minecraft. Room list on the left, messages and the
- * input box on the right. Open it with the keybind from the settings or `/mx gui`.
+ * input box on the right. Open it with the keybind from the settings.
  */
 class MatrixScreen(initialRoomKey: String?) : OneConfigComposeScreen() {
     private val startRoom = initialRoomKey
@@ -157,13 +157,14 @@ internal fun RoomList(
     revision: Int,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    framed: Boolean = true,
 ) {
     val theme = OneConfigTheme.current
     Column(
-        modifier = modifier.themedSurface(SurfaceKind.Card).padding(theme.spacing.l),
+        modifier = if (framed) modifier.themedSurface(SurfaceKind.Card).padding(theme.spacing.l) else modifier,
         verticalArrangement = Arrangement.spacedBy(theme.spacing.m),
     ) {
-        SectionHeader("Messages", eyebrow = false, count = rooms.size)
+        if (framed) SectionHeader("Messages", eyebrow = false, count = rooms.size)
         if (rooms.isEmpty()) {
             EmptyState("No rooms yet.", Modifier.fillMaxSize())
             return@Column
@@ -208,7 +209,8 @@ internal fun RoomList(
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    preview?.first ?: if (room.isDirect) "Direct message" else "Room",
+                                    (if (MatrixTabs.isFavorite(key)) "Favorite - " else "") +
+                                        (preview?.first ?: if (room.isDirect) "Direct message" else "Room"),
                                     Modifier.weight(1f),
                                     color = theme.textColorSecondary,
                                     style = OneConfigTheme.typography.small,
@@ -234,6 +236,8 @@ internal fun RoomList(
 @Composable
 internal fun RoomView(key: String, room: MatrixTabs.RoomRef, modifier: Modifier = Modifier) {
     val theme = OneConfigTheme.current
+    val revision by MatrixTabs.changes.collectAsState()
+    val favorite = remember(revision, key) { MatrixTabs.isFavorite(key) }
     val lines by remember(room.roomId) { MatrixSession.timeline(room.roomId) }
         .collectAsState(initial = emptyList())
     var draft by remember(key) { mutableStateOf("") }
@@ -259,6 +263,8 @@ internal fun RoomView(key: String, room: MatrixTabs.RoomRef, modifier: Modifier 
                 Text(room.name, color = theme.textColor, style = OneConfigTheme.typography.label, maxLines = 1)
                 Text(if (room.isDirect) "Direct message" else "Room", color = theme.textColorSecondary, style = OneConfigTheme.typography.small)
             }
+            Box(Modifier.weight(1f))
+            TextButton(if (favorite) "Unfavorite" else "Favorite", onClick = { MatrixTabs.toggleFavorite(key) })
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -339,7 +345,8 @@ private fun MessageRow(line: ChatLine) {
 internal fun sortedRooms(): List<Pair<String, MatrixTabs.RoomRef>> =
     MatrixTabs.allRooms().entries
         .sortedWith(
-            compareByDescending<Map.Entry<String, MatrixTabs.RoomRef>> { MatrixTabs.unread(it.key) }
+            compareByDescending<Map.Entry<String, MatrixTabs.RoomRef>> { MatrixTabs.isFavorite(it.key) }
+                .thenByDescending { MatrixTabs.unread(it.key) }
                 .thenBy { it.value.name.lowercase() }
         )
         .map { it.key to it.value }

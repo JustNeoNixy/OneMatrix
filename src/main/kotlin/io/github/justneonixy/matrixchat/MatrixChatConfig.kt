@@ -153,11 +153,15 @@ object MatrixChatConfig : Config("matrixchat.json", null, "Matrix Chat", Categor
     @Include
     var savedTabs = ""
 
+    /** Room IDs marked as favorites, separated by spaces. Not shown in the menu. */
+    @Include
+    var favoriteRooms = ""
+
     // ---------------- Window and notifications (experimental) ----------------
 
     @Keybind(
         title = "Open Matrix window", category = "Window",
-        description = "Opens the Matrix client window. You can also type /mx gui."
+        description = "Opens the Matrix client window."
     )
     var openWindowBind = KeybindHelper.builder().action(fun() { MatrixScreen.open(null) }).register()
 
@@ -183,37 +187,9 @@ object MatrixChatConfig : Config("matrixchat.json", null, "Matrix Chat", Categor
 
     @Switch(
         title = "Add Matrix to the PolyPlus Social window", category = "Window",
-        description = "Experimental. Adds a Matrix button to OneClient's Social menu (PolyPlus) that switches it to your Matrix rooms."
+        description = "Adds a Matrix tab to OneClient's Social windows (in game and on the main menu)."
     )
     var socialIntegration = true
-
-    @Slider(
-        title = "Matrix button: distance from left", category = "Window",
-        description = "Position of the Matrix button in the Social window, in pixels. Adjust if it overlaps something.",
-        min = 0f, max = 600f, step = 4f
-    )
-    var socialButtonX = 16f
-
-    @Slider(
-        title = "Matrix button: distance from bottom", category = "Window",
-        description = "Position of the Matrix button in the Social window, in pixels.",
-        min = 0f, max = 600f, step = 4f
-    )
-    var socialButtonY = 120f
-
-    @Slider(
-        title = "Main menu button: distance from left", category = "Window",
-        description = "Position of the Matrix button on OneClient's main menu Messages panel, in pixels.",
-        min = 0f, max = 900f, step = 4f
-    )
-    var lobbyButtonX = 292f
-
-    @Slider(
-        title = "Main menu button: distance from top", category = "Window",
-        description = "Position of the Matrix button on OneClient's main menu Messages panel, in pixels.",
-        min = 0f, max = 900f, step = 4f
-    )
-    var lobbyButtonY = 207f
 
     // ---------------- Chat ----------------
 

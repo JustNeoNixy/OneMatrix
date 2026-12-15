@@ -25,9 +25,6 @@ Encrypted rooms work. After you log in, the new "Minecraft (Matrix Chat)" device
 
 | Command | What it does |
 | --- | --- |
-| `/mx rooms` | List your DMs and rooms, with buttons to open them |
-| `/mx open <room or @user:server>` | Open a room or DM as a tab |
-| `/mx close <room>` | Close its tab |
 | `/mx me <room> <action>` | Send an emote |
 | `/mx verify` | Verify this login from another device |
 | `/mx status` | Show who you're logged in as |
@@ -41,7 +38,7 @@ Commands only run on your computer, they are never sent to the server you're pla
 2. Press Right Shift to open OneConfig and go to Matrix Chat > Account.
 3. Type your Matrix ID (like `@you:matrix.org`) and your password, then press Log in. Your homeserver is found from the ID. If that fails, fill in the Homeserver URL field.
 4. Verify the device (see [Encryption](#encryption)) if you want to use encrypted rooms.
-5. Type `/mx rooms` and click `open` next to a room.
+5. Open the Social window (in game or on the main menu) and pick the Matrix tab. Use Favorite in a room's header to keep it at the top of the list.
 
 Your password and recovery key are cleared from the settings as soon as they have been used. Keys and message cache are stored in `matrixchat-data` inside your game folder, so don't share that folder.
 
