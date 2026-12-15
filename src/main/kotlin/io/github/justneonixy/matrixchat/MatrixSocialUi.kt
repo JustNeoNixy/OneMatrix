@@ -89,7 +89,8 @@ private fun matrixItem(): TabItem<Any?> {
 }
 
 /** Called by the TabRow mixin: the tab list, with Matrix appended on PolyPlus' two rows. */
-fun tabsFor(tabs: List<*>): List<*> {
+fun tabsFor(tabs: List<*>?): List<*>? {
+    if (tabs == null) return null
     if (!enabled() || TabHook.ownRow || tabs.isEmpty()) return tabs
     val first = (tabs[0] as? TabItem<*>)?.value
     val kind = kindOf(first)
@@ -112,7 +113,8 @@ fun selectedFor(selected: Any?): Any? {
 }
 
 /** Called by the mixin: clicking Matrix opens it, any other tab closes it again. */
-fun onSelectFor(original: Function1<Any?, Unit>): Function1<Any?, Unit> {
+fun onSelectFor(original: Function1<Any?, Unit>?): Function1<Any?, Unit>? {
+    if (original == null) return null
     if (!enabled() || TabHook.ownRow) return original
     TabHook.savedSelect = original
     return { value ->
@@ -127,13 +129,13 @@ fun onSelectFor(original: Function1<Any?, Unit>): Function1<Any?, Unit> {
 }
 
 /** Called by the mixin to remember how PolyPlus styles its row. */
-fun noteStyle(style: TabStyle): TabStyle {
-    if (!TabHook.ownRow) TabHook.savedStyle = style
+fun noteStyle(style: TabStyle?): TabStyle? {
+    if (!TabHook.ownRow && style != null) TabHook.savedStyle = style
     return style
 }
 
-fun noteSize(size: ControlSize): ControlSize {
-    if (!TabHook.ownRow) TabHook.savedSize = size
+fun noteSize(size: ControlSize?): ControlSize? {
+    if (!TabHook.ownRow && size != null) TabHook.savedSize = size
     return size
 }
 
