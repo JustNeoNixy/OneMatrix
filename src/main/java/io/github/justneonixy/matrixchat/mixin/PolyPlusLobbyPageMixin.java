@@ -22,8 +22,6 @@ public class PolyPlusLobbyPageMixin {
         if (MatrixSocialUi.isMatrixLobbyActive()) {
             MatrixSocialUi.MatrixLobbyPage(onBack, composer, 0);
             ci.cancel();
-        } else {
-            MatrixSocialUi.MatrixLobbyEntry(composer, 0);
         }
     }
 }

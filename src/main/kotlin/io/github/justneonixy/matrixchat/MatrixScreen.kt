@@ -163,7 +163,7 @@ internal fun RoomList(
         modifier = modifier.themedSurface(SurfaceKind.Card).padding(theme.spacing.l),
         verticalArrangement = Arrangement.spacedBy(theme.spacing.m),
     ) {
-        SectionHeader("Rooms", eyebrow = false, count = rooms.size)
+        SectionHeader("Messages", eyebrow = false, count = rooms.size)
         if (rooms.isEmpty()) {
             EmptyState("No rooms yet.", Modifier.fillMaxSize())
             return@Column
@@ -186,21 +186,43 @@ internal fun RoomList(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(theme.spacing.m),
                     ) {
-                        Avatar(room.avatarUrl, room.name, 32.dp)
-                        Text(
-                            room.name,
-                            Modifier.weight(1f),
-                            color = SelectionDefaults.itemContentColor(isSelected),
-                            style = OneConfigTheme.typography.label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (unread > 0) {
-                            Text(
-                                unread.toString(),
-                                color = theme.textColor,
-                                style = OneConfigTheme.typography.small,
-                            )
+                        Avatar(room.avatarUrl, room.name, 40.dp)
+                        val preview = MatrixTabs.preview(key)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    room.name,
+                                    Modifier.weight(1f),
+                                    color = SelectionDefaults.itemContentColor(isSelected),
+                                    style = OneConfigTheme.typography.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (preview != null) {
+                                    Text(
+                                        timeFormat.format(Date(preview.second)),
+                                        color = theme.textColorSecondary,
+                                        style = OneConfigTheme.typography.small,
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    preview?.first ?: if (room.isDirect) "Direct message" else "Room",
+                                    Modifier.weight(1f),
+                                    color = theme.textColorSecondary,
+                                    style = OneConfigTheme.typography.small,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (unread > 0) {
+                                    Text(
+                                        unread.toString(),
+                                        color = theme.textColor,
+                                        style = OneConfigTheme.typography.small,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

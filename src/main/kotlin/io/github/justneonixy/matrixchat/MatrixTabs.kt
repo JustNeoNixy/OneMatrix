@@ -42,6 +42,15 @@ object MatrixTabs {
 
     fun unread(key: String): Int = unread[key] ?: 0
 
+    /** Last message seen per room (text, time), shown under the room name in the lists. */
+    private val previews = hashMapOf<String, Pair<String, Long>>()
+
+    fun preview(key: String): Pair<String, Long>? = previews[key]
+
+    fun setPreview(key: String, text: String, time: Long) {
+        previews[key] = text to time
+    }
+
     fun markRead(key: String) {
         if ((unread[key] ?: 0) == 0) return
         unread[key] = 0

@@ -21,8 +21,6 @@ public class PolyPlusLeftPaneMixin {
         if (MatrixSocialUi.isMatrixSocialActive()) {
             MatrixSocialUi.MatrixSocialLeft(modifier, composer, 0);
             ci.cancel();
-        } else {
-            MatrixSocialUi.MatrixSocialEntry(composer, 0);
         }
     }
 }

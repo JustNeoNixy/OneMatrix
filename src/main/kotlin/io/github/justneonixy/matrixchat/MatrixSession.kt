@@ -517,6 +517,7 @@ object MatrixSession {
 
         ChatOut.onGameThread {
             val key = MatrixTabs.ensureRoom(ref)
+            MatrixTabs.setPreview(key, (if (own) "You: " else "") + body, System.currentTimeMillis())
             MatrixTabs.onMessage(key, own)
             ChatOut.add(ChatOut.message(key, senderName, body, emote, own))
             if (!own) MatrixNotifier.onMessage(key, ref, senderName, body)
