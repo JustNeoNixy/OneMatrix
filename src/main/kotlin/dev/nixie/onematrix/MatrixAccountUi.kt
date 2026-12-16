@@ -176,7 +176,7 @@ private fun VerifyCard(state: DeviceVerification.Ui) {
                 Row(horizontalArrangement = Arrangement.spacedBy(theme.spacing.l)) {
                     state.emojis.forEach { (emoji, name) ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(emoji, color = theme.textColor, fontSize = 26.sp)
+                            Text(emoji, color = theme.textColor, style = OneConfigTheme.typography.label.copy(fontSize = 26.sp))
                             Text(name, color = theme.textColorSecondary, style = OneConfigTheme.typography.small, maxLines = 1)
                         }
                     }
