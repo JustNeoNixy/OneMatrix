@@ -66,7 +66,7 @@ private object TabHook {
     var item: TabItem<Any?>? = null
 }
 
-private fun enabled() = OneMatrixConfig.socialIntegration && MatrixSession.isLoggedIn
+private fun enabled() = OneMatrixConfig.socialIntegration
 
 private fun kindOf(value: Any?): Int {
     val name = (value as? Enum<*>)?.declaringJavaClass?.name ?: return KIND_NONE
@@ -191,16 +191,11 @@ fun MatrixSocialLeft(modifier: Modifier) {
 @Composable
 fun MatrixSocialDetail(modifier: Modifier) {
     val key = MatrixSocialState.selected
-    val room = key?.let { MatrixTabs.room(it) }
     LaunchedEffect(key) {
         MatrixScreen.openRoomKey = key
         key?.let { MatrixTabs.markRead(it) }
     }
-    if (key == null || room == null) {
-        EmptyState("Pick a Matrix room or DM on the left.", modifier.fillMaxSize())
-    } else {
-        RoomView(key, room, modifier.fillMaxSize())
-    }
+    MatrixContent(key, modifier.fillMaxSize())
 }
 
 // ---------------------------------------------------------------- main menu (OneClient lobby)

@@ -47,6 +47,8 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -110,6 +112,13 @@ object MatrixSession {
 
     val isLoggedIn: Boolean get() = client != null
 
+    private val _status = MutableStateFlow<MatrixStatus>(
+        if (OneMatrixConfig.loggedIn) MatrixStatus.Working("Reconnecting...") else MatrixStatus.LoggedOut
+    )
+
+    /** What the Matrix tab shows: login form, progress, or the rooms. */
+    val status: StateFlow<MatrixStatus> = _status
+
     // ------------------------------------------------------------------ lifecycle
 
     /** Called once at game start: reconnects if we were logged in last time. */
@@ -120,7 +129,8 @@ object MatrixSession {
                 runCatching { startClient(authProviderData = null) }
                     .onFailure {
                         log.error("Could not restore Matrix session", it)
-                        ChatOut.error("Couldn't reconnect to Matrix (${it.message}). Log in again in OneConfig > OneMatrix.")
+                        _status.value = MatrixStatus.Failed("Couldn't reconnect (${it.message}). Log in again.")
+                        ChatOut.error("Couldn't reconnect to Matrix (${it.message}). Log in again from the Matrix tab.")
                     }
             }
         }
@@ -136,14 +146,14 @@ object MatrixSession {
 
     fun login(matrixId: String, password: String, homeserverOverride: String, recoveryKey: String = "") {
         if (!matrixId.startsWith("@") || ':' !in matrixId) {
-            ChatOut.toast("OneMatrix", "Matrix ID must look like @name:server.org", isError = true)
+            _status.value = MatrixStatus.Failed("Matrix ID must look like @name:server.org")
             return
         }
         if (password.isEmpty()) {
-            ChatOut.toast("OneMatrix", "Enter your password first.", isError = true)
+            _status.value = MatrixStatus.Failed("Enter your password first.")
             return
         }
-        ChatOut.info("Logging in as $matrixId...")
+        _status.value = MatrixStatus.Working("Logging in as $matrixId...")
         scope.launch {
             lifecycle.withLock {
                 runCatching {
@@ -180,7 +190,7 @@ object MatrixSession {
                     ChatOut.onGameThread { OneMatrixConfig.save() }
                 }.onFailure {
                     log.error("Matrix login failed", it)
-                    ChatOut.toast("OneMatrix", "Login failed: ${it.message}", isError = true)
+                    _status.value = MatrixStatus.Failed("Login failed: ${it.message}")
                 }
             }
         }
@@ -192,6 +202,7 @@ object MatrixSession {
                 val c = client
                 if (c != null) runCatching { c.logout() }.onFailure { log.warn("Server logout failed", it) }
                 stopClient(deleteData = true)
+                _status.value = MatrixStatus.LoggedOut
                 OneMatrixConfig.loggedIn = false
                 OneMatrixConfig.savedTabs = ""
                 ChatOut.onGameThread { OneMatrixConfig.save() }
@@ -226,6 +237,7 @@ object MatrixSession {
         }.getOrThrow()
 
         client = c
+        _status.value = MatrixStatus.LoggedIn(c.userId.full)
         c.startSync()
         clientJobs = scope.launch {
             launch { listenForMessages(c) }
@@ -297,7 +309,7 @@ object MatrixSession {
             state !is SelfVerificationMethods.CrossSigningEnabled -> {}
             !wasFresh -> ChatOut.info(
                 "This login isn't verified yet, so encrypted rooms may show [unable to decrypt]. " +
-                    "Type /mx verify, or use the Verify buttons in OneConfig > OneMatrix."
+                    "Open the Matrix tab in the Social window to verify it."
             )
             key != null -> verifyWithSecret(state, key)
             else -> startDeviceVerification(c, state)
@@ -309,7 +321,7 @@ object MatrixSession {
         val method = state.methods.filterIsInstance<SelfVerificationMethod.CrossSignedDeviceVerification>().firstOrNull()
         if (method == null) {
             ChatOut.info(
-                "No other device to verify with. Paste your recovery key in OneConfig > OneMatrix and press Verify."
+                "No other device to verify with. Paste your recovery key in the Matrix tab and press Verify."
             )
             return
         }
@@ -573,7 +585,7 @@ object MatrixSession {
     // ------------------------------------------------------------------ outgoing
 
     fun send(key: String, text: String, emote: Boolean = false) {
-        val c = client ?: return ChatOut.error("Not logged in. Open OneConfig > OneMatrix to log in.")
+        val c = client ?: return ChatOut.error("Not logged in. Open the Matrix tab in the Social window to log in.")
         val room = MatrixTabs.room(key) ?: return ChatOut.error("Unknown room '$key'. Try /mx rooms")
         if (text.isBlank()) return
         scope.launch {
@@ -680,4 +692,11 @@ object MatrixSession {
             )
         }
     }
+}
+
+sealed interface MatrixStatus {
+    data object LoggedOut : MatrixStatus
+    data class Working(val text: String) : MatrixStatus
+    data class LoggedIn(val userId: String) : MatrixStatus
+    data class Failed(val message: String) : MatrixStatus
 }

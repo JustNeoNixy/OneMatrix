@@ -19,18 +19,19 @@ Messages sent from the game carry an invisible tag so other clients can tell the
 ## Setup
 
 1. Install OneMatrix with [OneConfig](https://modrinth.com/mod/oneconfig), [Fabric API](https://modrinth.com/mod/fabric-api), [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin) (1.14.4 or newer, older ones break login) and [Chatting](https://modrinth.com/mod/chatting). The Social tab needs OneClient (PolyPlus).
-2. Press Right Shift, open OneMatrix > Account, enter your Matrix ID (`@you:matrix.org`) and password, and press Log in. The homeserver is found from the ID; if that fails, fill in Homeserver URL.
-3. Verify the new "Minecraft (OneMatrix)" device if you want encrypted rooms.
-4. Open the Social window and pick Matrix.
+2. Open the Social window (in game or on the main menu), pick the Matrix tab and log in with your Matrix ID and password. The homeserver is found from the ID; if that fails, fill in the Homeserver field. Without OneClient, bind "Open Matrix window" in the OneMatrix settings and log in there.
+3. Verify the new "Minecraft (OneMatrix)" device if you want encrypted rooms (next section).
 
-Your password and recovery key are wiped from the settings once used. Keys and the message cache live in `onematrix-data` in your game folder. Don't share that folder.
+Your password is typed into a hidden field and only kept in memory until you press Log in. It is never written to a settings file or sent to the Minecraft server. Keys and the message cache live in `onematrix-data` in your game folder. Don't share that folder.
 
 Only password login works for now. Servers that want "Sign in with browser" aren't supported.
 
 ## Verifying the device
 
-- **From another device:** accept the request in Element, then click `[They match]` in the chat when both show the same emojis
-- **Recovery key:** paste it into the settings and press Verify
+Encrypted rooms only decrypt once this login is verified. Do it in the Matrix tab:
+
+- **From another device:** press "Verify with another device", accept the request in Element, then compare the emojis (or numbers) shown in the tab and press "They match"
+- **Recovery key:** paste your recovery key or passphrase into the hidden field and press Verify
 
 ## Commands
 

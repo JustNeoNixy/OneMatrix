@@ -98,10 +98,6 @@ class MatrixScreen(initialRoomKey: String?) : OneConfigComposeScreen() {
         var openRoomKey: String? = null
 
         fun open(roomKey: String?) {
-            if (!MatrixSession.isLoggedIn) {
-                ChatOut.error("Not logged in. Open OneConfig > OneMatrix to connect your account.")
-                return
-            }
             ChatOut.onGameThread { OneConfigScreens.display(MatrixScreen(roomKey)) }
         }
     }
@@ -131,24 +127,14 @@ private fun MatrixWindow(startRoom: String?, onClose: () -> Unit) {
         ) {
             PanelHeader(
                 "Matrix",
-                subtitle = "Experimental client window",
+                subtitle = "Rooms and DMs",
                 onClose = onClose,
             )
             MasterDetailLayout(
                 list = {
                     RoomList(rooms, selected, revision, onSelect = { selected = it }, modifier = Modifier.fillMaxSize())
                 },
-                detail = {
-                    val key = selected
-                    val room = key?.let { MatrixTabs.room(it) }
-                    if (key == null || room == null) {
-                        Box(Modifier.fillMaxSize().themedSurface(SurfaceKind.Card)) {
-                            EmptyState("Pick a room or DM on the left.", Modifier.fillMaxSize())
-                        }
-                    } else {
-                        RoomView(key, room, Modifier.fillMaxSize())
-                    }
-                },
+                detail = { MatrixContent(selected, Modifier.fillMaxSize()) },
                 modifier = Modifier.weight(1f),
                 listWidth = 300.dp,
                 stackBelow = 700.dp,

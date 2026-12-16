@@ -14,96 +14,25 @@ import org.polyfrost.oneconfig.api.ui.v1.keybind.KeybindHelper
 /**
  * Shows up in the OneConfig menu (right shift) as "OneMatrix".
  *
- * The password and recovery key fields are cleared as soon as they have been used,
- * so they never stay in config/oneconfig/.../onematrix.json.
+ * No passwords or keys are kept here: login and verification happen in the Matrix tab, which only
+ * holds them in memory.
  */
 object OneMatrixConfig : Config("onematrix.json", null, "OneMatrix", Category.UTILITY) {
 
     // ---------------- Account ----------------
 
     @Info(
-        title = "Connect your Matrix account",
-        description = "Type your Matrix ID and password, then press Log in. Your server is found automatically. " +
-            "Minecraft shows up as a new device named \"Minecraft (OneMatrix)\" in Element.",
+        title = "Log in from the Matrix tab",
+        description = "Open the Social window (in game or on the main menu) and pick the Matrix tab, or use the " +
+            "\"Open Matrix window\" key under Window. Your password is typed there into a hidden field and is never saved " +
+            "to a settings file. Verifying this device (for encrypted rooms) is done there too.",
         category = "Account", subcategory = "Log in"
     )
     var loginInfo = ""
 
-    @Text(
-        title = "Matrix ID", category = "Account", subcategory = "Log in",
-        placeholder = "@you:matrix.org",
-        description = "Your full Matrix ID, starting with @"
-    )
+    /** Matrix ID of the account that is logged in, to prefill the login form. */
+    @Include
     var matrixId = ""
-
-    @Text(
-        title = "Password", category = "Account", subcategory = "Log in",
-        placeholder = "password",
-        description = "Only used once to log in, then cleared. Never sent to the Minecraft server."
-    )
-    var password = ""
-
-    @Text(
-        title = "Recovery key (optional)", category = "Account", subcategory = "Log in",
-        placeholder = "EsT1 abcd efgh ...",
-        description = "Fill this in to verify the new device instantly. Leave it empty to verify from " +
-            "Element with emojis instead. Cleared after use."
-    )
-    var recoveryKey = ""
-
-    @Text(
-        title = "Homeserver URL (optional)", category = "Account", subcategory = "Log in",
-        placeholder = "leave empty to detect it",
-        description = "Only needed if automatic detection fails, e.g. https://matrix.int4.cc"
-    )
-    var homeserverOverride = ""
-
-    @Button(
-        title = "Log in", category = "Account", subcategory = "Log in",
-        text = "Log in", description = "Logs in, then verifies the device with your recovery key or via Element."
-    )
-    fun loginButton() {
-        val id = matrixId.trim()
-        val pw = password
-        val key = recoveryKey
-        password = ""
-        recoveryKey = ""
-        save()
-        MatrixSession.login(id, pw, homeserverOverride.trim(), key)
-    }
-
-    @Info(
-        title = "Unlock encrypted messages (verify this device)",
-        description = "Encrypted rooms need this device to be verified. Easiest: press \"Verify with another device\", " +
-            "accept the request in Element, and click \"They match\" in the Minecraft chat. " +
-            "Or paste your recovery key below and press Verify.",
-        category = "Account", subcategory = "Encryption"
-    )
-    var verifyInfo = ""
-
-    @Button(
-        title = "Verify with another device", category = "Account", subcategory = "Encryption",
-        text = "Start", description = "Sends a request to Element / your other logged-in devices (emoji check)."
-    )
-    fun verifyDeviceButton() = MatrixSession.verifyWithOtherDevice()
-
-    @Text(
-        title = "Recovery key or passphrase", category = "Account", subcategory = "Encryption",
-        placeholder = "EsT1 abcd efgh ...",
-        description = "Your Matrix Security Key (or Security Phrase). Cleared right after verifying."
-    )
-    var recoveryKeyLater = ""
-
-    @Button(
-        title = "Verify with recovery key", category = "Account", subcategory = "Encryption",
-        text = "Verify", description = "Verify this device using the key above."
-    )
-    fun verifyButton() {
-        val key = recoveryKeyLater
-        recoveryKeyLater = ""
-        save()
-        MatrixSession.verify(key)
-    }
 
     @Button(
         title = "Connection status", category = "Account", subcategory = "Session",
